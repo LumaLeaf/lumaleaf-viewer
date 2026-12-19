@@ -1,0 +1,27 @@
+LumaLeaf Viewer
+Copyright 2026 LumaLeaf
+
+LumaLeaf Viewer is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product uses LumaLeaf Design, Copyright 2026 LumaLeaf, under the Apache
+License, Version 2.0. Its NOTICE accompanies the dependency in the built
+application's Flutter notices.
+
+This product includes Quirewise Image SDK 0.2.0 (ABI 1), Copyright (c) 2026
+Quirewise contributors, under the MIT License. The bundled native library also
+contains the Quirewise Image, ImageIr, Pixel, Ir, Core, Types, Deflate, Lzma,
+Ccitt, Bzip2, Png, Jpeg, Jp2, Tiff, Webp, Jxl, Av1, Hevc and Heif components,
+each under the MIT License. Their license texts and available third-party
+notices are in third_party/quirewise/licenses/. See
+third_party/quirewise/UPSTREAM.md for the exact upstream revisions.
+
+Quirewise Image SDK links only its image-codec and raw-pixel components. It does
+not link PDF, PDF SDK, or CLI code.
+
+The application also depends on Flutter and Dart packages under their own
+licenses (including BSD-3-Clause and MIT). Flutter collects their notices in
+data/flutter_assets/NOTICES.Z in the built application; source package metadata
+and pubspec.lock are in this repository.
+
+Flutter is a trademark of Google LLC. Windows is a trademark of Microsoft
+Corporation. All other names are used for identification only.

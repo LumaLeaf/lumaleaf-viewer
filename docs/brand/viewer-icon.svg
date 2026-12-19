@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-labelledby="title desc">
+  <title id="title">LumaLeaf Viewer</title>
+  <desc id="desc">The LumaLeaf folded leaf in the Viewer aurora-teal palette.</desc>
+  <path fill="#00745B" d="M6 18C21 18 34 22 44 31C32 45 27 63 30 80C12 68 6 48 6 18Z"/>
+  <path fill="#10A081" d="M37 86C31 49 50 17 94 6C95 53 82 83 44 93L76 31Z"/>
+  <path fill="#8CECDD" d="M37 86L76 31C67 57 58 77 44 93Z"/>
+</svg>
