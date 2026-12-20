@@ -1,136 +1,102 @@
 # LumaLeaf Viewer design
 
-English · [简体中文](DESIGN.zh-CN.md)
+English · [简体中文](DESIGN.zh-CN.md) · [Viewer](../README.md)
 
-LumaLeaf Viewer brings the quiet desktop shell of LumaLeaf Reader to local images. The design goal is not to add a second toolbar for every engine feature. It is to keep the picture at the centre, make the next useful action obvious, and tell the truth about what the image engine can and cannot do.
-
-The previews below were rendered by the Flutter test harness using the generated, public demo artwork in [`samples/strelitzia.png`](samples/strelitzia.png).
-
-| Home | Editing | Crop | Dark |
-|---|---|---|---|
-| ![Home with recent images and a drop target](images/viewer-home.png) | ![Editor with image canvas, toolbar and edit sidebar](images/viewer-editor.png) | ![Crop overlay with handles and a bottom action bar](images/viewer-crop.png) | ![Editor in the dark theme](images/viewer-dark.png) |
+LumaLeaf Viewer is a single-canvas Windows image viewer with a light, opt-in editor. Its product sentence is **“Minimal by design. Fast by nature.”** The visual identity is the LumaLeaf folded-leaf mark and quiet shell, with an aurora-teal Viewer accent so it remains distinct from Reader. The product name and slogan are not translated; the 0.1.0 interface copy is Simplified Chinese.
 
 ## 1. Design principles in the product
 
-- **Content first.** The bitmap owns the largest region. Toolbars are one row high, secondary tools stay in a collapsible sidebar, and focus mode removes everything except the image and a small status capsule.
-- **A predictable shell.** Viewer intentionally mirrors Reader's geometry: frameless title and tab strip, a single toolbar, a 248 px optional sidebar, an inline status bar, and a dark focus mode. Someone who knows Reader can guess where things are without learning a new layout.
-- **Exact language.** Buttons name the real operation: “灰度所选图层” (grayscale the selected layer), “向右复制图层” (duplicate the layer to the right), “调整像素尺寸” (adjust pixel dimensions). The interface distinguishes lossless PNG, lossy JPEG, and self-contained projects before a save path is chosen.
-- **The original is a promise.** Editing happens in the current session. The opened file is never a valid export destination. Closing with unexported edits asks before discarding them.
-- **Quiet until needed.** Loading and editing leave the previous image in place while a new frame is decoded. Errors use one line of plain Chinese and keep the stable SDK token for diagnostics instead of showing a stack trace.
+1. **The picture is the page.** There is no home screen, recent list, tab strip or standing sidebar. A launched file becomes the current decoded picture as directly as the system allows. Chrome stays at the edges and never draws over the canvas.
+2. **Local and truthful.** Browsing, thumbnails and editing use the bundled Quirewise SDK. The interface reports what the engine actually did and declares its limits rather than emulating unsupported edits.
+3. **One action, one clear layer.** Viewing is the default. Editing has its own explicit mode, toolbar and exit rules. Fit, actual pixels, focus and preview rotation are view state and never write the source.
+4. **Calm under motion.** Fast input supersedes stale work at the worker boundary. A failed picture never masquerades as a new one: the previous committed frame stays in place with a short notice or a clear error.
 
 ## 2. Visual identity and reused resources
 
-Viewer depends directly on `lumaleaf_design` at a pinned revision. It reuses:
-
-- `InkColors`, `InkPalette`, typography scale `T`, and layout metrics `M`;
-- the folded-leaf `BrandMark` geometry and `DashedRectPainter`;
-- `KeyCap`, `ToolTextButton`, `VDivider`, and `HDivider` for compact controls;
-- Reader's shell measurements: 44 px title bar, 38 px sidebar header, 44 px toolbar, 26 px status bar, and a 248 px sidebar;
-- Reader's icon grammar: thin outline glyphs, hover tint, teal-tinted active states, focus on content.
-
-Viewer adds its own identity inside those shared rules. Product UI uses the **aurora** band of `InkPalette` with the graphite surfaces:
-
-| Token | Light | Dark | Use |
-|---|---|---|---|
-| Accent | `#008364` | `#40DCB0` | Active tools, links, focus, selected rows |
-| Solid | `#00745B` | `#00745B` | Primary buttons with white text, order badges |
-| Accent soft | mix with surface | mix with surface | Active icon chips and selected rows |
-| Mark and icon main | `#10A081` | `#10A081` | Folded-leaf face on product marks |
-| Mark back face | `#00745B` | `#00745B` | Folded-leaf shadow face |
-| Mark fold | `#8CECDD` | `#8CECDD` | Highlight face; dropped in ≤ 20 px UI marks |
-
-The app icon uses the same three faces at `docs/brand/viewer-icon-1024.png`, with vector source `docs/brand/viewer-icon.svg` and a dark/light size check at `docs/brand/viewer-icon-sizes.png`. The icon is exported into `windows/runner/resources/app_icon.ico` at 16, 20, 24, 32, 40, 48, 64, 96, 128 and 256 px. Reader stays coral; Viewer is recognisable by colour even when the leaf silhouette is shared.
-
-Typography is platform-native: Segoe UI for interface copy with Microsoft YaHei UI / Deng fallbacks for Simplified Chinese, and Consolas with tabular figures for dimensions, zoom, bytes, and instance coordinates. No font files are bundled.
+- Reuse the LumaLeaf folded-leaf brand and the existing Ink/Design tokens from [LumaLeaf Design](https://github.com/LumaLeaf/lumaleaf-design). The Viewer palette is `InkPalette.aurora`, rendered through `InkColors.graphite`; active controls use the aurora accent on dark chrome and the deeper solid teal on light chrome for legible contrast.
+- The mark is the Viewer's only decorative identity in the chrome. Empty state artwork is a small illustrated picture-stack built from the same leaf/teal language, not a second brand or a marketing hero.
+- Type uses Segoe UI with Microsoft YaHei UI / Microsoft YaHei / Deng fallbacks, tabular numerals for dimensions, counts and zoom, and compact 11–14 logical-pixel control labels. Text uses the theme's primary/secondary/tertiary hierarchy rather than extra accent colours.
+- Surfaces: a neutral soft-graphite/dark-grey canvas backdrop (`#DFE1E4` light, `#292A2D` dark); an even quieter empty backdrop (`#F6F6F7` / `#18191C`); graphite and aurora controls; thin line dividers; 8 px popup radius and modest elevation on menus and dialogs. The interface uses no dramatic shadows, neon glow, gradients behind controls, or separate colour for decoration.
+- A transparent image's checkerboard or matte is painted **only inside the image rectangle**, anchored to the image's top-left. Checker cells are 8 logical pixels. Opaque images never receive the checkerboard. Transparent pixels are preserved; the backdrop is only display.
+- Motion is limited to practical feedback: short edge-arrow fades, small hover/pressed/focus transitions, dialog/menu defaults and toasts. There is no ambient animation.
 
 ## 3. Layout and hierarchy
 
-### Home
+### Window and top bar
 
-| Region | Size / rule | Purpose |
-|---|---|---|
-| Title bar | 62 px | LumaLeaf mark, wordmark, `Viewer` pill, theme toggle, settings, window buttons |
-| Main region | Two columns, 5:6 ratio, 54 px gap at wide sizes | Recents on the left; drop and open on the right |
-| Drop card | Max 540 × 440 px, dashed outline, 12 px radius | One clear primary action: “选择图片…” |
-| Footer | 11 px type | Local-only statement and three high-frequency shortcuts |
+The Windows client is borderless with the standard caption actions drawn by the app. The default window is 1280 × 820 logical pixels, the minimum supported layout is 900 × 600. Native maximise, restore, move and resize still follow the Windows desktop.
 
-The left column is a real history, not a marketing panel. Entries carry a format tile, file name, pixel dimensions and relative age. Search appears only after `Ctrl+K` or the search button, keeping the default home calm. Removing a recent entry never deletes a file.
+- **Top bar, 40 logical pixels high.** Left: the folded-leaf mark, then open, temporary view rotation, “编辑” (pencil + label) and the overflow menu. During ordinary viewing these are the only persistent commands. The file name is centred in a Stack with reserved equal-side geometry, so it is centred relative to the window rather than to a tab or a sidebar; long names ellipsize. The background behind the title handles native drag, double-click maximise/restore and the right-click system menu; buttons above it never steal those gestures.
+- Right: bottom-bar mode, theme, a vertical divider, then minimise, maximise/restore and close. Window buttons are 46 × 40 and use standard Windows glyphs. They are reachable by mouse and keyboard. **The top bar is a normal sibling above the canvas, and the canvas painter is clipped to its own bounds**; a zoomed image can never paint over the title or these controls.
+- **Empty launch.** Brand mark plus “LumaLeaf Viewer”, theme and window buttons. The centre shows the picture-stack illustration, a single primary “打开图片” button (folder icon + `Ctrl+O`) and the hint “或将图片拖到窗口中”. No footer, editor chrome, recent list or suggestions. A failed initial file instead shows an explicit error view with the file name, the friendly reason, a sequence hint when applicable, and “打开其他图片”.
+- **Focus mode** (`F11`) is the Viewer's own calm-chrome mode, not an OS-exclusive full screen. The canvas takes the whole client; the header/footer only reveal from the top/bottom edge or keyboard traversal. The window keeps its normal native controls when chrome is revealed.
 
-### Document window
+### Stage and bottom bar
 
-```
-┌ title 44 ─ home ─ tabs …………………………………… theme ─ □ × ┐
-├ toolbar 44 ─ sidebar ─ zoom ─ fit/100% ─ pan ─ original ─ undo ─ rotate ─ crop … export ┤
-│ sidebar 248 │ canvas (remaining width × height)                            │
-│ edit / crop │ image with shadow, checkerboard, overlay, crop bar           │
-└ status 26 ─ format · file · state ……………………………… dimensions · bytes ┘
-```
+The stage is an `ImageCanvas` column child (or the content under the overlay chrome in auto/focus). It is the first flexible child: top bar → stage → optional thumbnail strip → footer. Overlay modes place the strip/footer above the stage with explicit bottom offsets and make them ignore pointers when hidden; their widgets remain reachable by focus traversal so a keyboard user can wake them.
 
-- The toolbar is a single pass from view controls to edit controls to the primary export action. Destructive or infrequent item-level operations stay in the sidebar.
-- The sidebar has two modes only: edit and crop. While cropping it replaces the edit actions, shows the output rectangle in pixels, and repeats cancel/apply for keyboard and pointer users.
-- The status bar reports file state rather than duplicating controls: format badge, state sentence, pixel size, file size. “有未导出的更改” uses the accent, not only a coloured dot.
-- Tab titles use an image or layers glyph for raster versus project documents. Unsaved changes add a small accent dot plus tooltip; the status bar spells it out.
-- The window minimum is 900 × 600 logical pixels. At that size the sidebar scrolls and all toolbar actions remain reachable. Home adapts to a stacked layout below 860 px for embedded or unusually narrow surfaces.
+- **Bottom bar, 36 logical pixels high.** Left: a thumbnail-strip button showing the current index / total when the sequence has more than one picture, a divider, format label, pixel dimensions, byte size, and a transparent-backdrop button only for images that actually contain transparency. A loading indicator can replace or sit beside the facts while a request is pending. Right: Fit, Actual 1:1, a zoom preset menu showing the current percentage, minus, slider, plus and Focus. Fit/Actual use an active accent background; the slider maps logarithmically from 2% to 3200%, snaps to 100% only while dragging near it, and supports arrow-key fine tuning when focused. The readout scales down rather than overflowing on compact width.
+- **Pinned** keeps top bar, stage, strip (when open) and footer in one column at all times.
+- **Auto-hide** keeps the header visible but hides the footer until the pointer is near the bottom or focus/menu/strip interaction needs it. Showing it is an overlay, so the canvas does not jump or reflow. Opening the strip also keeps the footer available. Keyboard `A` switches the preference.
+- **Thumbnail strip, 81 logical pixels high.** A horizontally scrolling list of 84 × 60 thumbnail tiles with a 2 px selection border in the active accent. Images are contained; transparent thumbnails use a local checker; loading or failed tiles use static neutral icons. The current tile is centred and becomes visible on selection changes. The strip is not a second navigation bar: clicking a tile selects that visible picture, and the index/title update together. It exists only while open; its lazy provider commits only mounted tiles.
+- **Edit mode** inserts a second 40 px `EditToolbar` row under the ordinary top bar. The ordinary top bar is replaced by the brand + “编辑模式”, the centred file name and only theme/window buttons; there are no viewing tools or footer in this mode. Left toolbar: exit, undo, actual left/right rotate, crop, resize, grayscale, original/back-to-edit and, for a project with layers, “图层 N”. Right: the currently displayed dimensions, an unexported-edit warning or clean/original status, and the primary “另存副本…”。 While a crop rectangle is active, crop cancel/apply replace the right-side actions. Only real instance information is shown; there are no fake “first” or second layers.
+- **Dialogs and toasts** are quiet local surfaces: save format, size, zoom preset input, preferences, properties, shortcut sheet and unsaved-edit guard share a shell. Toasts sit above the relevant bottom chrome with an offset derived from pinned/auto/overlay layout; they report an action without hiding the image permanently. The unsaved-edit guard explains that edits have not been exported, offers “放弃更改” as the destructive explicit choice and “继续编辑” as primary, and cannot be dismissed by a stray barrier tap into discarding work.
 
 ## 4. Interaction model
 
 ### Viewing
 
-- **Fit never upscales.** Fit mode fills the available canvas with 28 px breathing room and caps at 100%, so small icons stay pixel-sized. Actual size is 100% and centred.
-- **Zoom follows the pointer.** Wheel zoom keeps the image point under the cursor fixed, then clamps pan. Zoom range is 2%–3200%. Toolbar steps are 1.25×; presets live in the zoom readout.
-- **Pan never loses the picture.** Space-drag, middle-button drag, or the hand tool move the view. At least 44 px of image remains visible in the viewport. Double-click toggles between fitted and actual size.
-- **Comparison is explicit.** “原图” or `O` swaps to the immutable snapshot captured at open; a small badge and the status sentence repeat the state. Another press, or any applied edit, returns to the current canvas.
-- **Focus mode.** `F11` removes all chrome and places a 36 px floating capsule at the bottom with file name, dimensions, zoom and `Esc 退出`.
+- A file open starts the native browse worker immediately. On the first frame, the `ui.Image` is decoded and the canvas is attached before the local directory is allowed to resolve, so directory latency is not on the picture's critical path. The title/count/metadata and image commit together. A single ordinary raster may acquire same-directory PNG/JPEG neighbours under the privacy policy; explicit multi-select keeps its exact order and never expands; projects never gain automatic neighbours.
+- **Geometry.** Fit chooses the largest scale that keeps the whole image inside the viewport without upscaling beyond 100%. The controller zoom is physical display pixels per source pixel; logical scale is zoom divided by the window's device pixel ratio. Actual 100% paints one source pixel as one physical pixel, so its logical size varies correctly with Windows scaling. Image rectangles are snapped to the physical pixel grid. Zoom is clamped to 2%–3200%, the zoom readout is the physical percentage, and the slider maps logarithmically.
+- **Pointer.** Wheel zooms around the pointer; `Ctrl++`/`Ctrl+-` (and numpad variants) step around the centre. At fit the image cannot be dragged into a new manual position. Once enlarged, left-button drag pans; `Space` + drag and middle-button drag are alternatives, with the Space state cleared when focus leaves. A drag beyond a small threshold takes priority over click and edge actions. Double-click toggles fit/100% while keeping the source point under the pointer. Edge navigation uses a 7%-of-width hot strip clamped to 54.5–100 logical pixels: hover reveals only the valid side, a 1.8-second stationary timeout plus a short fade hides it, and clicking the strip is still allowed after it has faded. The mouse back/forward buttons invoke the same previous/next navigation. A wheel/pointer transfer never flips.
+- **Temporary view rotation** (`R`) rotates the displayed view clockwise by 90°, resets to fit, shows a brief “仅查看，不改动文件” notice and never touches native pixels. View memory (fit/zoom/centre and temporary turn) is kept per file in the current open group only; switching group resets it. The original decoded image is what is restored after editing ends or edits are discarded.
+- **Sequence feedback.** `←`/`→` and edge/thumbnail navigation use latest-wins state: a new request supersedes a pending one, older results are not adopted and their resources are closed. Rapid key presses advance from the latest intended index rather than replaying every visual step. A broken intermediate target is skipped with “无法打开 X，已跳过” on the next successful commit. If the final requested target fails, the old picture and metadata stay visible, with an error naming the failed file; selecting that target again retries. Home/End go to first/last. Closing the current group frees the pictures in memory and returns to the empty state (or next explicit group as implemented by the shell).
+- **Strip.** `T` or the footer count opens/closes the strip. It lazily starts its worker, prioritises the current tile, batches registrations, and evicts oldest entries under both a byte budget (default 32 MiB) and an entry cap (128). Collapsing stops the worker but may keep the bounded in-memory LRU; closing/resetting the group clears it and disposes images. Prefetch uses a separate worker, never the current picture's browse worker.
+- **Focus.** `F11` toggles in-app focus; entering it closes transient strip/menu state and returns keyboard focus to the canvas. Esc first closes a strip/overlay, then focus, then returns a zoomed viewing canvas to Fit; an already-fitted canvas does not consume the next layer. While a slider has keyboard focus its arrows adjust zoom, `Esc` releases that focus and subsequent arrows may navigate.
 
 ### Editing
 
-- **Rotate** is a toolbar action. It is an actual engine edit and is immediately undoable; it is not a viewing shortcut.
-- **Crop** is a modal state within the document. The selection starts at an 8% inset, can be moved from its interior, resized from edges or corners, and is snapped to whole pixels when applied. The scrim, rule-of-thirds lines, eight handles, sidebar summary and bottom bar describe one state.
-- **Scale** opens a focused dialog with presets from 25% to 400% and a custom integer percentage from 1% to 1600%. It previews the exact output dimensions and refuses values that exceed 8,192 px per side or 16,777,216 pixels before calling the engine. Copy explains that scaling is nearest-neighbour and cannot add detail.
-- **Grayscale** and **Duplicate** act on the selected instance only. The layer list is shown in reverse paint order and marks the selection. Duplicating places the clone at the right edge of the current canvas and keeps the shared resource; the new instance becomes selected.
-- **Undo** reverses the last applied edit including bindings and transforms. There is no redo because ABI 1 has none.
-- **Safety.** While any edit runs, the old image stays visible with a small progress pill, and conflicting controls are disabled. Crop is cancelled on `Esc`; switching tabs leaves crop state. The engine call itself is not cancellable in ABI 1.
+- Viewing creates no edit project. `E` or the top-bar edit entry starts an `EditSession` on demand and opens the native document only then. While that document loads, the existing viewer image stays visible with a compact opening hint and disabled edit actions; a failure returns to the same picture with a clear “无法进入编辑” toast. The native edit project is isolated from the browsing worker.
+- Every applied operation (rotate left/right, crop apply, scale, grayscale, duplicate, undo) is validated by the real engine and only replaces the displayed image after the new frame is decoded. A failed operation keeps the prior state and reports the reason. The toolbar's dimensions reflect the **displayed** canvas; original comparison shows the original pixel size/image while keeping the edit session alive. Original comparison is temporary and does not clear edits.
+- Crop enters with an initial rectangle filled to the fitted image; the eight handles and interior drag use the displayed image rect to map pointer deltas to exact source pixels. The overlay shows a dimmed exterior, accent border, rule-of-thirds guides and handles, with resize cursors on hover. The dragged rectangle is clamped to the image and integer source pixels; Enter applies the bounded region through the SDK, undo restores it. Crop captures Esc/Enter first: cancel the rectangle, then leaving edit is a separate step.
+- The project layer menu reads actual snapshot instances in paint order and offers selection plus duplicating the selected instance to the right with shared pixel resource. Grayscale is applied to the selected instance only. The toolbar only appears with real instances; there is no imaginary layer model. Undo is whole-session and non-redoable. `R` does nothing in edit mode, avoiding the confusion between view-only rotation and a real edit.
+- Edits are tracked by a saved-depth counter, not by trusting a frame; returning to the saved depth is “clean”. “尚未改动” and “有未导出的编辑” are distinct, and a warning colour is used only when needed. `Ctrl+Z` undoes. There is no cancel of an SDK call already executing; controls that wait are busy/disabled until their engine result arrives.
+- Leaving edit by Esc, the exit button, `Ctrl+W`, or the window close button checks the discard state. A dirty session opens the discard guard; choosing Continue keeps both the native document and the exact edited state. Cancel in an export dialog keeps the session. Crop is discarded by its own cancel before edit exit is considered.
 
-### Export and closing
+### Save a copy, closing and errors
 
-The export dialog is the place where format trade-offs are explained. PNG is selected by default. JPEG is visibly disabled when the canvas has any non-opaque pixel, with the reason in the option description. QWIR and QWB explain what a self-contained project preserves. Choosing a format opens the Windows save dialog with a suggested `name-viewer.ext` name. If the resulting path is the opened source, Viewer shows “为保护原件，请选择新的文件名或位置。” and does not encode or write. Successful export clears the unsaved marker because the current state now has a copy on disk.
-
-Closing a dirty tab opens a three-choice dialog: cancel, discard, or export first. The export path cancels the close if the save dialog is cancelled or fails. Closing the window with dirty tabs uses a multi-tab version that asks the user to export before leaving or to discard and exit.
+- `Ctrl+S` (“另存副本…”) opens the format dialog: PNG, JPEG, QWIR, QWB. JPEG is visibly disabled with a reason when the canvas contains any transparent or semi-transparent pixel; PNG stays available. The suggested target name is derived from the source with an “-edited” suffix and the chosen extension; the native save dialog chooses the actual location. A cancelled path or format leaves edit mode and its dirty state intact.
+- Viewer encodes in memory through the SDK, explicitly refuses the opened source path, creates the target parent if needed, writes a flushed sibling temporary file and renames it. It does not mutate the source at any point. After a successful write it marks that depth saved, shows “已另存为 … · 原件未改动” and returns to the original viewer group; that viewer still shows the unedited source picture/dimensions. A failed encode/write shows “另存失败” with the friendly cause and keeps the edits so another destination can be chosen. Original path collision, write permission failures and transparency-to-JPEG errors are explicit paths, not silent fallbacks.
+- A plain window close (not editing) or close-group releases the browsing session. In editing with unsaved work, the window close request first opens the discard guard; cancelling prevents close. If an edit operation is busy at close/exit time the app explains that it must finish rather than killing the session.
 
 ## 5. States and feedback
 
-| State | Presentation | Recovery |
-|---|---|---|
-| Opening | Temporary tab with centred spinner, file name, and “正在读取并解码…” | Tab closes itself on failure; previous tab or home remains |
-| Open failure | Home error banner inside the drop card and/or floating message | Dismiss banner; choose another file |
-| Applying an edit | Old image plus top-right progress pill; edit controls disabled | Wait; the operation is atomic and either succeeds or leaves the previous state |
-| Original comparison | Accent badge top-left, “原图” active, status sentence | Press original again, `O`, or apply an edit |
-| Clean | “原件未改动” in the status bar; no tab dot | Export if work should be kept |
-| Dirty | Accent dot in tab and list, “有未导出的更改” sentence | Export or discard with confirmation |
-| Exported | “已导出 &lt;file&gt;” in status plus success message | Continue editing; the marker returns on the next edit |
-| JPEG refused | Option disabled before saving; if the engine still returns `fidelityLoss`, the reason is shown and nothing is written | Choose PNG |
-| Limits exceeded | Scale dialog previews the rejected size; engine limits remain the final authority | Choose a smaller ratio or crop first |
+- **Empty:** quiet full-window canvas, single open action, tiny brand; no recent entries or loading spinners. A launch with initial paths is already in the viewer pending state, not the empty welcome.
+- **Pending initial file:** neutral canvas with a small centred progress indicator; no fake picture. A bad initial file becomes an explicit error named for that file.
+- **Viewing:** title = current basename; footer count/index and metadata = the committed picture; loading overlays do not steal focus or resize the stage. A decode error is a toast with the file's name/meaningful friendly message; previous committed image remains.
+- **Editing:** normal chrome yields to the edit top bar and toolbar. Toolbar actions are disabled while the session is busy/not ready. The dirty marker, displayed dimensions and original status describe the edit frame, not the previous viewer frame. The original comparison is visibly labelled as original and a second activation returns.
+- **Dialogs:** modal where the decision is consequential (discard guard), otherwise normal Material barriers/dismissal. Disabled choices remain readable with a reason. Popup menus are dynamically anchored to their trigger. Tooltips use short labels; toasts have a short life and never contain critical unrecoverable actions.
+- **Motion & rendering:** high-DPI coordinates are kept in physical pixels for the final snap. Painting the image uses nearest sampling at/above actual 100% and a smoother sampler below it; there is no false claim of generated detail. All painter output—backdrop, matte/checker, image, crop guides—is clipped to the canvas viewport.
+- **Window chrome:** top bar title background drags; double click maximises/restores; right click shows the native window system menu. Window buttons call the native window manager; the layout remains usable at 900 × 600. The client is the Flutter surface, not a fake screenshot.
 
 ## 6. Truthful capability map
 
-The interface exposes only ABI 1 / SDK 0.2.0 operations. Rotate, crop, scale, grayscale and duplicate map directly to native edits. Viewport zoom, pan, checkerboard, compare and focus mode are presentation concerns and never modify source pixels; export is the only write path. See the README table for the feature boundary and [DEVELOPMENT.md](../DEVELOPMENT.md) for the exact worker calls.
+The engine is Quirewise Image SDK ABI 1 / product 0.2.0. The capability set is 19 entries; Viewer uses the Dart FFI binding's explicit library path and validates identity/ABI. It does not have a second decoder, image generator or cloud backend.
 
-Deliberate omissions in 0.1.0: file associations, installer, updater, OCR, filters beyond grayscale, adjustment sliders, crop presets, folder browsing, cloud services, and any feature that would require decoding a format the SDK rejects. These are not shown as disabled teasers; the product stays honest and calm.
+- **Decode:** static 8-bit PNG colour types 0/2/3/4/6 including `tRNS`; 8-bit JPEG (baseline, and progressive when the engine accepts it); self-contained QWIR/QWB. Rejections include multi-frame/animated PNG, 16-bit PNG and unsupported channel forms. EXIF orientation is **reported, not applied** by the SDK; Viewer's properties explain the detected orientation and suggests `R`/a real edit. There is no ICC colour management and metadata is not preserved on export.
+- **Edit:** whole-canvas quarter-turn rotation, crop, rational nearest-neighbour scale, per-instance grayscale and duplicate with shared resource, undo and original-frame access. No arbitrary-angle rotate, flip, per-instance transform, interpolation beyond nearest, blending, redo or in-flight SDK cancellation.
+- **Encode/save:** PNG, opaque-only deterministic JPEG, QWIR, QWB. No JPEG quality/chroma UI, no metadata/EXIF writing, no transparent JPEG. Export is a new path only.
+- **Size limits:** 8192 px per side, 16,777,216 total pixels, 128 MiB encoded input, 32 undo states by engine default. Larger inputs fail with structured diagnostics; Viewer does not silently rescale.
+- **Architecture boundaries:** each browse decode opens a project/snapshot and closes it immediately; the reusable worker/runtime holds no open project across pictures. Latest-wins request mailboxes discard stale work at the isolate boundary while a native invocation already running is allowed to complete. Prefetch is a separate worker and never blocks the main browsing worker. Thumbnail rendering uses the same SDK project and a bounded reduction; it is not a new codec.
 
-## 7. Accessibility and language
+## 7. Accessibility, language and visual review
 
-- Every icon-only control has a tooltip and semantic label. Text actions remain visible for fit, original, export, cancel/apply and sidebar tools.
-- State is never conveyed by colour alone: labels, icons, a dot plus tooltip, and sentence text repeat it.
-- Focus is returned to the viewer after dialogs close. Single-key shortcuts (`H`, `O`, `Space`) are ignored inside a text field.
-- The interface language is Simplified Chinese. Public documentation is maintained in English and Simplified Chinese in the same change; keyboard names, product names and map tokens stay untranslated.
+- Keyboard traversal reaches top-bar buttons, footer controls, strip tiles, dialog actions and edit toolbar; focus is visible with a 2 px accent outline on buttons and a focus border on slider fields. Enter/Space activate focused buttons. Slider arrows fine-tune zoom without unexpectedly turning the page; text input always wins over single-key shortcuts.
+- Colour is paired with icons, labels, underline/border position and numeric values; active/disabled/loading states do not rely on hue alone. Primary, secondary and tertiary text use the theme's contrast hierarchy; the active accent is darker on light chrome to keep glyphs legible. The minimum 900 × 600 layout is treated as a first-class width, not a clipped desktop viewport.
+- Product name, slogan, file names and format labels keep their fixed forms across languages. Interface copy in 0.1.0 is Simplified Chinese; the documentation is maintained in English and Simplified Chinese. Shortcut keys are language-independent. A full screen-reader audit and localisation of every UI string are not claimed for 0.1.0.
+- Visual acceptance covers at least: empty light/dark at 1280 × 820 and 900 × 600; horizontal sample at 900 × 600, 1280 × 820, 1440 × 900 and maximised 1920-wide desktop; vertical and square artworks; a tall 720 × 2600 screenshot; a 48 × 48 transparent icon shown at physical 100%; a transparent 1200 × 900 artwork with checker backdrop; strip open with naturally sorted neighbours and thumbnail selection; auto-hide footer hidden/revealed without layout jump; in-app focus; editing entry, real rotated dirty state, guard dialog, continue and discard; zoomed (>fit) states with header/footer intact. Desktop review must not confuse earlier home/editor/sidebar previews with this single-canvas generation.
+- Automated acceptance keeps real-SDK tests separate from fake-worker UI tests: the real boundary is exercised for browsing, thumbnail reduction, EXIF diagnostics, edit rotation and source-byte safety; widget tests cover DPI pixel mapping at 1, 1.25, 1.5, 1.75 and 2, pointer/gesture edge rules, dialogs, guards, lazy thumbnails, persistence compatibility, latest-wins and bounded caches. Test helpers do not read user state or private workspace material.
 
-## 8. Acceptance scenes
+## 8. Out of scope for this redesign
 
-1. From home, pick an image; the tab opens with fitted bounds, an edit sidebar and clean status.
-2. Zoom around a detail and pan with Space; the pointer remains anchored and no edge is lost.
-3. Rotate, compare with the original, undo, redo the rotation, then export PNG to a new path; the source bytes remain unchanged.
-4. Enter crop, resize with a handle, cancel with `Esc`, re-enter and apply; dimensions and history update once.
-5. Duplicate a QWIR instance, grayscale only one layer, export both project encodings, reopen and confirm shared resources and pixel equality.
-6. Open a transparent PNG; JPEG is disabled in the export dialog, PNG succeeds.
-7. Trigger `fidelityLoss` or a size-limit failure at the engine boundary; user sees a Chinese explanation and the prior state is still usable.
-8. At 900 × 600 and in focus mode, every control remains reachable and no text or panel overflows.
+This release does not provide a signed installer, automatic update, file association, accounts, cloud gallery, tabbed multi-document editing, background file watcher, EXIF orientation application, colour management, new image formats, arbitrary-angle editing, smooth resampling, redo, or a second decoding path.

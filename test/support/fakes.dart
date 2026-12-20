@@ -58,9 +58,11 @@ class FakeViewerDocument implements ViewerDocument {
     int height = 320,
     bool opaque = true,
     int fileSize = 2400,
+    ViewerSourceFormat source = ViewerSourceFormat.png,
   }) : _width = width,
        _height = height,
-       _opaque = opaque {
+       _opaque = opaque,
+       _source = source {
     final instances = <ViewerInstanceInfo>[
       const ViewerInstanceInfo(
         id: 'first',
@@ -76,7 +78,7 @@ class FakeViewerDocument implements ViewerDocument {
         height: height,
         instances: instances,
         diagnostics: ViewerDiagnostics(
-          source: ViewerSourceFormat.png,
+          source: _source,
           lossySource: false,
           metadataDiscarded: false,
           exifOrientationPresent: false,
@@ -102,6 +104,7 @@ class FakeViewerDocument implements ViewerDocument {
   int _width;
   int _height;
   bool _opaque;
+  final ViewerSourceFormat _source;
   bool closed = false;
   int _copyCounter = 0;
   final List<_FakeState> _history = <_FakeState>[];
@@ -121,7 +124,7 @@ class FakeViewerDocument implements ViewerDocument {
         height: _height,
         instances: List<ViewerInstanceInfo>.unmodifiable(_instances),
         diagnostics: ViewerDiagnostics(
-          source: ViewerSourceFormat.png,
+          source: _source,
           lossySource: false,
           metadataDiscarded: false,
           exifOrientationPresent: false,
@@ -334,6 +337,7 @@ class FakeViewerBackend implements ViewerBackend {
     this.openingDelay = Duration.zero,
     this.failures = const <String, ViewerException>{},
     this.fileSizes = const <String, int>{},
+    this.source = ViewerSourceFormat.png,
   });
 
   final int width;
@@ -342,6 +346,7 @@ class FakeViewerBackend implements ViewerBackend {
   final Duration openingDelay;
   final Map<String, ViewerException> failures;
   final Map<String, int> fileSizes;
+  final ViewerSourceFormat source;
   final List<String> events = <String>[];
   final List<FakeViewerDocument> documents = <FakeViewerDocument>[];
   bool disposed = false;
@@ -361,6 +366,7 @@ class FakeViewerBackend implements ViewerBackend {
       height: height,
       opaque: transparent,
       fileSize: fileSizes[name] ?? 2400,
+      source: source,
     );
     documents.add(document);
     return document;

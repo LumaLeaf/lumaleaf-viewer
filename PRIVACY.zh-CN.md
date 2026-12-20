@@ -1,48 +1,55 @@
 # LumaLeaf Viewer 隐私说明
 
-[English](PRIVACY.md) · 简体中文 · [Viewer](README.zh-CN.md)
+简体中文 · [English](PRIVACY.md) · [Viewer](README.zh-CN.md)
 
-LumaLeaf Viewer 0.1.0 在你的电脑上打开并编辑图片。它不需要账户，也不会发起网络请求。LumaLeaf 不会从应用收到图片、缩略图、文件名、路径、使用事件或崩溃报告。
+LumaLeaf Viewer 0.1.0 在你的电脑上打开并编辑图片。它不需要账户，不发起网络请求。LumaLeaf 不会从应用收到图片、缩略图、文件名、路径、使用事件或崩溃报告。应用中没有统计/遥测、分析 SDK、广告标识、远程图片获取器、更新检查器或云服务。
 
 ## 你电脑上的文件
 
-- **打开的文件**会被读入内存并在本地解码。Viewer 不会以写入方式打开源文件。旋转、裁剪、缩放、灰度、复制与撤销只改变当前标签的内存会话。
-- **导出文件**只会在你于 Windows 保存对话框中选择格式和保存位置后写入。已打开的源文件路径会被拒绝。若选择了其他已存在的文件，标准 Windows 对话框会先询问是否替换。导出时的临时文件位于目标文件旁，编码或写入失败时会被删除。
-- **窗口与剪贴板。** 文件名会显示在标签页和 Windows 窗口标题栏中，这是由你的 Windows 配置提供的；Viewer 不会将其发送到任何地方。0.1.0 界面不提供复制到剪贴板或分享操作。
+- **打开的文件只读。** 文件在本地读入内存并解码。Viewer 从不以写入方式打开源路径。旋转、裁剪、缩放、灰度、复制、撤销与原图对比只改变当前内存中的编辑会话。`R` 的临时查看旋转、缩放与平移不会改动文件，也不写入磁盘。
+- **导出的是新副本。** 只有你在对话框中选择格式与保存位置后，Viewer 才写入。它拒绝打开的原件路径；若你选择另一个已存在文件，标准 Windows 保存对话框会先确认是否替换。Viewer 先编码，必要时创建目标目录，写同目录的 `…<pid>.lumaleaf.tmp` 临时文件并刷新，再改名到目标。失败时移除临时文件；原件与内存中的编辑都不会丢弃。副本不会写回原件。
+- **窗口标题。** Windows 按你的正常 Windows 配置在 Viewer 窗口标题/任务栏显示当前文件名称。Viewer 不会把它发送到任何地方。0.1.0 界面没有复制到剪贴板、上传或分享动作。
+
+## 同目录邻居、缩略图与预取
+
+这些功能都在本地、有边界，并且刻意保守：
+
+- **同目录序列。** 打开一张普通栅格图片时，Viewer 先解码并提交画面。之后才考虑以非递归方式列出同一本地目录中的 PNG/JPEG 邻居。自动扩展仅限 Windows 上安全的本地固定盘，以及通过本地访问策略的路径。UNC/网络路径、不是盘符开头的绝对本地路径、重解析点/链接、离线或“打开时召回/访问数据时召回”的占位文件，以及名称命中常见云同步目录（例如 OneDrive、Dropbox、Google Drive、iCloudDrive、Box Sync、PCloud、MEGA Sync、Creative Cloud Files）的路径不会被扩展。这些是保守的名字与属性判断；若策略检查失败或不可用，功能会拒绝扩展，而不是强行读取。QWIR/QWB 工程绝不作为自动邻居加入。被你显式选中、但策略拒绝自动扩展的当前图片本身仍可正常打开。
+- **显式选择。** 多选多个文件时，只保留你选的那些文件与顺序，不扩展它们的目录。拖放/打开工程也不会自动加入栅格邻居。
+- **缩略图条。** 缩略图条默认隐藏、按需加载。只有缩略图条展开时，才对已挂载的图块通过独立本地 worker 请求缩略图，底层仍用同一个 Quirewise SDK。收起缩略图条或切换组时，Viewer 停止该 worker；内存中的缩略图受默认 32 MiB、128 项的 LRU 限制，重置/关闭时释放。缩略图字节不落盘。
+- **邻图预取。** 可选的独立 worker 最多准备安全序列中紧邻当前的前后各一张栅格图，需经过 180 ms 防抖，且只在没有更新请求占用该 worker 时进行。它使用相同的访问策略，不递归子目录，不访问网络/云路径；切换组或关闭时丢弃目标与结果。结果仅保留在内存 LRU 缓存中，不保存缩略图文件或索引。
+
+目录列表只针对图片的直接本地目录；Viewer 不扫描磁盘、不爬取图库、不建立目录索引、不在后台监视文件夹，也不重建历史。如果你通过系统打开对话框显式选择不支持/远程位置的文件，只会正常读取所选的这个文件，不会自动列出其邻居。
 
 ## 本地记录
 
-Viewer 只保存一个 JSON 文件：
+正常使用时，Viewer 只保存一个偏好文件：
 
-`%APPDATA%\LumaLeaf\Viewer\state.json`
+`%APPDATA%\LumaLeaf\Viewer\preferences.json`
 
 | 字段 | 保存原因 |
 |---|---|
-| `dark` | 记住浅色/深色选择。默认浅色。 |
-| `recents[].path` | 让最近条目可以重新打开本地文件。 |
-| `recents[].title` | 不打开文件即可显示文件名。 |
-| `recents[].width`、`recents[].height` | 显示上次已知的像素尺寸。 |
-| `recents[].source` | 显示格式徽标（`png`、`jpeg`、`qwir`、`qwb`）。 |
-| `recents[].updatedAt` | 排序条目并显示相对时间。 |
-| `version` | 此状态文件的格式版本（`1`）。 |
+| `version` | 偏好格式版本（`1`）。 |
+| `dark` | 记住浅色或深色外观，默认浅色。 |
+| `bottomBar` | 记住 `pinned`（固定）或 `auto`（自动隐藏）底栏模式。 |
+| `backdrop` | 记住透明图片的衬底：`checker`、`white` 或 `black`。 |
 
-最多保留 40 条最近记录。文件可能包含会透露文件夹名称的路径，任何能访问你的 Windows 配置的人都可以读取它。Viewer 不会扫描文件夹或磁盘来重建列表。
+该文件在本地先写同目录临时文件再改名，只保留最新排队保存，不包含文件名、路径、浏览历史、图片尺寸、缩略图或最近条目。能访问你的 Windows 用户配置的人都可以读取它。
 
-如需移除数据：
+**旧 `state.json`。** 早期预览把 `recents` 与 `dark` 保存在 `%APPDATA%\LumaLeaf\Viewer\state.json`。当 `preferences.json` 尚不存在时，本版本可能只读取旧 `dark` 作为首次运行外观回退。它**不会**加载、显示、迁移、复制或改写旧最近列表。Viewer 从不修改或删除已有的 `state.json`；新偏好文件存在后，不再读取旧文件。你可以在 Viewer 关闭时自行删除 `state.json` 以移除旧本地记录；这不会删除任何图片或导出副本。Viewer 的偏好与 LumaLeaf Reader 设置相互独立。
 
-- 在主页点击条目上的关闭按钮移除单条，或使用“最近查看”旁的菜单 →“清除最近记录”；
-- 在 Viewer 关闭时删除 `%APPDATA%\LumaLeaf\Viewer\state.json`，可同时重置最近记录与外观偏好。
+## 本地可选诊断
 
-清除最近记录或状态文件不会删除图片文件或已导出的副本。此文件不与 LumaLeaf Reader 共享；Reader 的设置保存在 `%APPDATA%\LumaLeaf` 下的其他位置。
+仅用于发布验证：若开发者在启动前显式把环境变量 `LUMALEAF_VIEWER_PERF_LOG` 设为可写文件路径，应用可能向该文件追加本地计时记录（事件名称、经过毫秒数、进程号；帧事件还包含文件 basename、像素尺寸与字节数）。未由启动者显式设置时该选项关闭。它没有界面，不上传任何内容，普通快捷键或安装过程不会启用。
 
 ## 网络访问与更新
 
-应用不使用网络：不检查更新，不加载远程图片，不发送遥测，也不联系 GitHub。从源码构建以及运行 `flutter pub get` / `flutter build` 需要联网获取 Dart 包与固定版本的 Git 依赖；这属于开发操作，不是已构建应用的运行行为。如果未来某个版本增加任何在线功能，必须在发布前先更新本说明。
+应用不使用网络：不检查更新、不加载远程图片、不发送遥测、不联系 GitHub。从源码构建以及运行 `flutter pub get` / `flutter build` 需要联网获取 Dart 包与固定 Git 依赖；那是开发行为，不是构建后应用的行为。未来版本若加入任何在线功能，必须在发布前更新本说明。
 
 ## 第三方组件
 
-Flutter、LumaLeaf Design 以及插件 `window_manager`、`file_selector`、`desktop_drop` 在本应用中只在本地工作，不会在 Viewer 的配置下增加账户或远程服务。Quirewise Image SDK 在内存中完成解码、编辑与编码；加载器只打开显式指定的 DLL 路径，绝不会下载库文件。许可与来源细节见 [third_party/quirewise](third_party/quirewise) 以及构建产物中的 `data\licenses\quirewise\` 文件夹。Flutter 的包声明位于 `data\flutter_assets\NOTICES.Z`。
+Flutter、LumaLeaf Design 以及插件 `window_manager`、`file_selector`、`desktop_drop`（及其本地平台辅助组件）和 `ffi` 在本应用中只在本地工作。它们不会在 Viewer 的配置中加入账户或远程服务。原生文件对话框与 Windows 窗口管理由操作系统提供。Quirewise Image SDK 在内存中执行解码、编辑与编码；加载器只打开显式 DLL 路径，从不下载库。许可与来源见 [third_party/quirewise](third_party/quirewise) 以及构建后的 `data\licenses\quirewise\`；Flutter 包声明见 `data\flutter_assets\NOTICES.Z`。
 
 ## 变更
 
-本说明适用于 LumaLeaf Viewer 0.1.0 源码预览。若后续更改影响保存的数据、联网行为或分享方式，必须在同一次更改中同步更新本文与英文版本。
+本说明适用于 LumaLeaf Viewer 0.1.0 正式版。若后续变更影响保存的数据、网络行为或分享，必须在同一变更中更新本文档与英文对应版本。

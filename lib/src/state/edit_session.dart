@@ -6,30 +6,13 @@ import 'dart:ui' show Size;
 
 import 'package:flutter/foundation.dart';
 
+import '../browser/image_cache.dart' show decodeRgbaToImage;
 import '../engine/viewer_engine.dart';
 import '../models.dart';
 import '../viewer_exception.dart';
 
-Future<ui.Image> decodeRgbaImage(int width, int height, Uint8List rgba) async {
-  final buffer = await ui.ImmutableBuffer.fromUint8List(rgba);
-  final descriptor = ui.ImageDescriptor.raw(
-    buffer,
-    width: width,
-    height: height,
-    pixelFormat: ui.PixelFormat.rgba8888,
-  );
-  try {
-    final codec = await descriptor.instantiateCodec();
-    try {
-      return (await codec.getNextFrame()).image;
-    } finally {
-      codec.dispose();
-    }
-  } finally {
-    descriptor.dispose();
-    buffer.dispose();
-  }
-}
+Future<ui.Image> decodeRgbaImage(int width, int height, Uint8List rgba) =>
+    decodeRgbaToImage(width, height, rgba);
 
 ViewerException asViewerException(Object error) {
   if (error is ViewerException) return error;
@@ -51,11 +34,12 @@ ViewerException asViewerException(Object error) {
   );
 }
 
-/// UI-facing state for one open image. Native work stays in [ViewerDocument];
-/// this class atomically swaps decoded frames so the previous image remains
-/// visible until the replacement is ready.
-class ViewerTab extends ChangeNotifier {
-  ViewerTab.pending({required this.path, required this.backend})
+/// A native editing session, opened only after the user explicitly enters
+/// editing. It is sidecar state: edits never touch the opened original and
+/// never survive as a silently dirty tab. A successful export writes a new copy
+/// and the caller returns to the original browsing group.
+class EditSession extends ChangeNotifier {
+  EditSession.pending({required this.path, required this.backend})
     : title = fileNameOf(path) {
     _ready = _open();
   }
@@ -74,6 +58,8 @@ class ViewerTab extends ChangeNotifier {
   bool _loading = true;
   bool _busy = false;
   bool _disposed = false;
+  bool _notifierDisposed = false;
+  Future<void>? _closing;
   bool _showingOriginal = false;
   String? _selectedInstanceId;
   int _editDepth = 0;
@@ -94,10 +80,15 @@ class ViewerTab extends ChangeNotifier {
   bool get isDirty => _editDepth != _savedDepth;
   bool get canUndo => _editDepth > 0 && !_busy && !_loading;
   bool get canCompare => _editDepth > 0 && !_busy && !_loading;
-  bool get canEdit => !_busy && !_loading && _document != null && !_showingOriginal;
+  bool get canEdit =>
+      !_busy && !_loading && _document != null && !_showingOriginal;
+  bool get isProjectSource =>
+      snapshot?.diagnostics.source == ViewerSourceFormat.qwir ||
+      snapshot?.diagnostics.source == ViewerSourceFormat.qwb;
   String? get selectedInstanceId => _selectedInstanceId;
   String? get lastExportPath => _lastExportPath;
   int get editDepth => _editDepth;
+  bool get savedOnDisk => _savedDepth == _editDepth && _editDepth > 0;
 
   /// Size of the pixels currently shown (the original when comparing).
   Size get displayPixelSize {
@@ -130,7 +121,7 @@ class ViewerTab extends ChangeNotifier {
     try {
       document = await backend.open(path);
       final opened = document.opened;
-      final decoded = await decodeRgbaImage(
+      final decoded = await decodeRgbaToImage(
         opened.frame.snapshot.width,
         opened.frame.snapshot.height,
         opened.frame.rgba,
@@ -165,9 +156,9 @@ class ViewerTab extends ChangeNotifier {
   }
 
   void selectInstance(String id) {
-    if (_selectedInstanceId == id) return;
+    if (_selectedInstanceId == id || _disposed) return;
     _selectedInstanceId = id;
-    if (!_disposed) notifyListeners();
+    notifyListeners();
   }
 
   Future<void> _apply(
@@ -187,7 +178,7 @@ class ViewerTab extends ChangeNotifier {
     if (!_disposed) notifyListeners();
     try {
       final frame = await action(document);
-      final decoded = await decodeRgbaImage(
+      final decoded = await decodeRgbaToImage(
         frame.snapshot.width,
         frame.snapshot.height,
         frame.rgba,
@@ -309,7 +300,7 @@ class ViewerTab extends ChangeNotifier {
     notifyListeners();
     try {
       final bytes = await document.originalRgba();
-      final decoded = await decodeRgbaImage(
+      final decoded = await decodeRgbaToImage(
         opened.frame.snapshot.width,
         opened.frame.snapshot.height,
         bytes,
@@ -329,8 +320,9 @@ class ViewerTab extends ChangeNotifier {
     }
   }
 
-  /// Encodes the current project and writes it to a new file. The opened file
-  /// is never an allowed destination.
+  /// Encodes the current project and writes it to a new file atomically. The
+  /// opened file is never an allowed destination. Failures leave the session
+  /// and all edits intact.
   Future<String> exportTo(ViewerExportFormat format, String requestedPath) async {
     final document = _document;
     if (document == null) {
@@ -389,6 +381,23 @@ class ViewerTab extends ChangeNotifier {
 
   @override
   void dispose() {
+    if (_notifierDisposed) return;
+    _notifierDisposed = true;
+    _releaseResources();
+    super.dispose();
+  }
+
+  /// Releases the native project, worker isolate and both decoded images.
+  Future<void> close() async {
+    if (_notifierDisposed) {
+      await _closing;
+      return;
+    }
+    dispose();
+    await _closing;
+  }
+
+  void _releaseResources() {
     if (_disposed) return;
     _disposed = true;
     _image?.dispose();
@@ -397,7 +406,8 @@ class ViewerTab extends ChangeNotifier {
     _originalImage = null;
     final document = _document;
     _document = null;
-    if (document != null) unawaited(document.close());
-    super.dispose();
+    _closing = document == null
+        ? Future<void>.value()
+        : document.close().catchError((_) {});
   }
 }

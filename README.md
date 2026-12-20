@@ -5,44 +5,81 @@
 <p align="center">A calm local image viewer and light editor for Windows, built with Flutter and the Quirewise Image SDK.</p>
 <p align="center"><a href="README.zh-CN.md">简体中文</a> · <a href="docs/DESIGN.md">Design</a> · <a href="DEVELOPMENT.md">Build</a> · <a href="PRIVACY.md">Privacy</a></p>
 
-![LumaLeaf Viewer showing the generated strelitzia.png demo artwork beside its editing sidebar](docs/images/viewer-editor.png)
+![LumaLeaf Viewer showing the strelitzia demo image in a single unobstructed canvas](docs/images/viewer-light.png)
 
-## Preview 0.1.0
+## Official release 0.1.0
 
-This repository is the source preview of LumaLeaf Viewer. The interface is in Simplified Chinese. No signed installer, portable ZIP, or automatic updater is published yet; build from source as described under [Build](#build-from-source). The Windows build is unsigned.
+**Download:** [LumaLeaf Viewer v0.1.0 — Windows x64 portable ZIP](https://github.com/LumaLeaf/lumaleaf-viewer/releases/latest). Extract the ZIP into a folder you can write to and run `lumaleaf_viewer.exe`; keep the `data` folder and the DLLs beside it. The interface is in Simplified Chinese. The Windows build is unsigned, so Windows SmartScreen may ask for confirmation. No signed installer, automatic updater, or file association is included in this first release. The release notes list the download, SHA-256 checksum, changes, limitations, and upgrade notes; you can also [build from source](#build-from-source).
 
-LumaLeaf Viewer is part of the open-source LumaLeaf family. It follows the visual system and quiet desktop shell of [LumaLeaf Reader](https://github.com/LumaLeaf/lumaleaf-reader), while doing one job for images: show them clearly, apply precise whole-canvas edits when asked, and keep the original file untouched.
+LumaLeaf Viewer is part of the open-source LumaLeaf family. It follows the visual system and quiet desktop shell of [LumaLeaf Reader](https://github.com/LumaLeaf/lumaleaf-reader), while doing one job for images: show them clearly, apply precise whole-canvas edits only when asked, and keep the original file untouched.
 
-## What works
+## One canvas, nothing else between you and the picture
 
-- **Open locally.** Open static 8-bit PNG, 8-bit JPEG, and self-contained QWIR/QWB projects by file content rather than extension. Drag files onto the window, pick several at once, or continue from the local recent list. Each file gets its own tab.
-- **Inspect closely.** Scroll to zoom around the pointer, hold `Space` and drag or use the middle mouse button to pan, `H` toggles the hand tool, `Ctrl+0` fits the window, and `Ctrl+1` shows actual pixels. `F11` gives the image the whole window, with a small floating readout; `Esc` returns.
-- **Make exact edits.** Rotate left or right by 90°, crop by dragging the selection or its eight handles, resize with a rational nearest-neighbour scale, convert one selected instance to grayscale, and duplicate an instance to the right while sharing its pixel resource. Undo reverses each applied edit; `O` compares with the immutable original.
-- **Export deliberately.** Save the current canvas as lossless PNG (any alpha), JPEG (only when every pixel is opaque), or a self-contained QWIR/QWB project. Save As writes a new path and refuses to overwrite the file you opened. JPEG export is disabled in the interface when the canvas contains transparency.
-- **Stay local.** No account, no analytics, no network requests. Recent entries and the light/dark preference live in `%APPDATA%\LumaLeaf\Viewer\state.json`.
+The redesigned Viewer has **no home page, recent-file list, tabs, or permanent sidebar**. Opening a file goes straight to its decoded picture. The top bar keeps the file name, open, temporary view rotation, edit entry, and the overflow menu; the compact footer carries the image facts and zoom controls. The footer can stay pinned or reveal itself near the bottom edge. A thumbnail strip is lazy and appears only when you ask for it.
 
-Press `F1` for the shortcut sheet. `Ctrl+O` opens, `Ctrl+S` exports, `Ctrl+W` closes a tab, `Ctrl+Shift+T` reopens the last closed file, `Ctrl+Z` undoes, and `Ctrl+Tab` / `Ctrl+Shift+Tab` cycle tabs. Closing a tab or the window with unsaved edits asks first and offers export.
+- **Arrive fast, then look around.** A single local image begins decoding immediately. Only after its first frame is committed does Viewer ask the local directory for neighbours, so a slow or unavailable folder never delays the picture. Names sort naturally and case-insensitively. Explicitly selected files keep exactly that selection and order.
+- **A view scale that means the same thing on every monitor.** Fit uses the available window without blowing up small images. Actual 100% maps one source pixel to one **physical** display pixel, including at Windows scaling factors. Zoom runs from 2% to 3200%; the wheel zooms around the pointer. When enlarged, drag with the left mouse button; `Space` + drag or the middle button are always-available alternatives. Double-click toggles fit and 100% around the pointer.
+- **Navigate without stealing the canvas.** Left/right edge chevrons appear on hover, fade while the pointer rests, and can be clicked across the whole edge strip. The mouse back/forward side buttons work too. Arrow keys and `Home`/`End` work while the canvas has focus. A drag that starts in an edge strip pans or is ignored at fit; it never flips the image. Broken intermediate files are skipped with a notice; a failed final target keeps the old picture and reports what could not be opened.
+- **Calm chrome.** `L` switches light/dark appearance; `A` chooses a pinned or auto-hiding footer; `B` cycles a transparent image's checker/white/black backdrop. `R` rotates the view 90° clockwise for inspection only and never writes the file. `F11` enters the Viewer's in-app focus mode (not an OS-exclusive fullscreen mode). `Esc` unwinds one layer at a time: overlays first, then focus/edit, then returns a zoomed viewing canvas to fit. `F1` opens the shortcut sheet.
+- **Edit only on purpose.** `E` or the top-bar “编辑” button enters edit mode; ordinary browsing never opens a native edit project. A second toolbar appears only there and exposes the operations the SDK really performs: actual 90° rotation, crop by the rectangle or its eight handles, rational nearest-neighbour resize, grayscale on the chosen instance, duplicating an instance to the right with a shared resource, undo, and an original-image comparison. `C` enters crop, `Enter` applies it, and `Esc` cancels crop before leaving the mode. `Ctrl+Z` undoes.
+- **Save a copy, deliberately.** `Ctrl+S` exports PNG (any alpha), JPEG (only when every pixel is opaque), or a self-contained QWIR/QWB project. JPEG is disabled in the dialog for a transparent canvas. Viewer refuses the path of the opened source file, writes a temporary sibling and renames it, and leaves the original untouched. A successful copy returns to the original picture; leaving or closing with unsaved edits asks first, and cancelling keeps the session. A failed save keeps the edits so you can try another path.
+- **Stay local by construction.** No account, analytics, telemetry, crash upload, remote images, update checks, or network requests. There is no browsing history or recent-file database. The only preference file records appearance, footer mode and transparent-backdrop choice. Directory expansion, thumbnails and neighbour prefetch are bounded local reads governed by a conservative policy; they are described in [Privacy](PRIVACY.md).
 
-The interface supports light and dark themes in the Viewer's aurora-teal accent. See the [design notes](docs/DESIGN.md) and the generated [home](docs/images/viewer-home.png), [crop](docs/images/viewer-crop.png), and [dark](docs/images/viewer-dark.png) previews.
+Press `F1` for the in-app shortcut sheet. Single-key shortcuts do not fire while typing in a text field or while a menu, dialog or slider is handling input; the slider's arrow keys fine-tune zoom.
+
+### Shortcuts
+
+| Action | Shortcut |
+|---|---|
+| Open images | `Ctrl+O` |
+| Close the current browsing group | `Ctrl+W` |
+| Previous / next, first / last | `←` / `→`, `Home` / `End` |
+| Fit / actual physical pixels | `Ctrl+0` / `Ctrl+1` |
+| Zoom in / out | `Ctrl++` / `Ctrl+-` (numpad variants too) |
+| Zoom around pointer / pan when enlarged | Wheel; left drag; `Space` + drag or middle drag |
+| Toggle fit / 100% around pointer | Double-click |
+| Edge navigation / mouse side buttons | Hover an edge, then click its strip; back/forward |
+| Thumbnail strip | `T` or the footer count when a sequence exists |
+| Temporary view-only 90° rotation | `R` |
+| Pinned / auto-hide footer | `A` |
+| Light / dark appearance | `L` |
+| Transparent backdrop checker / white / black | `B` |
+| Focus mode / shortcut help | `F11` / `F1` |
+| Unwind one layer / fit the viewing canvas | `Esc` |
+| Enter edit, crop, apply crop, cancel crop | `E`, `C`, `Enter`, `Esc` |
+| Undo in edit mode | `Ctrl+Z` |
+| Save a copy… | `Ctrl+S` in edit mode |
+
+![LumaLeaf Viewer dark appearance showing the same demo image](docs/images/viewer-dark.png)
+
+Transparent artwork uses a checker backdrop only inside its own rectangle, and editing is a separate mode with its own toolbar. Neither backdrop nor edits are written to the opened file.
+
+![Transparent alpha-bloom demo shown over a local checkerboard backdrop](docs/images/viewer-transparent.png)
+
+![Edit mode after a real 90-degree rotation, with an unexported-edit warning and a save-copy action](docs/images/viewer-edit.png)
 
 ## Current boundaries
 
-Quirewise Image SDK ABI 1 / 0.2.0 defines the real capability boundary. LumaLeaf Viewer does not emulate features the engine lacks:
+Quirewise Image SDK ABI 1 / 0.2.0 defines the real capability boundary. LumaLeaf Viewer does not emulate features the engine lacks, and browsing, thumbnails and editing all use that same local SDK.
 
 | Area | In 0.1.0 | Not provided |
 |---|---|---|
-| Open | Static 8-bit PNG colour types 0/2/3/4/6 with `tRNS`; 8-bit JPEG (baseline and progressive where the decoder accepts it); QWIR/QWB | Animated/multi-frame PNG, 16-bit PNG, GIF, WebP, HEIC, AVIF, TIFF, RAW, colour management |
-| Edit | Whole-canvas crop, 90/180/270° rotation, rational nearest-neighbour scaling, grayscale and duplicate on one chosen instance, undo | Arbitrary-angle rotation, flip/mirror, per-instance transforms, smooth interpolation, blending, redo, cancelling an edit in flight |
-| JPEG | Import; deterministic opaque-only export at the engine's built-in quality | Quality controls, chroma options, metadata or EXIF preservation, automatic EXIF orientation, exporting transparency to JPEG |
-| Metadata | Diagnostics for provenance, lossy origin, dropped metadata, raw EXIF orientation, and opacity | Applying EXIF orientation, writing EXIF/ICC/XMP, or reading colour profiles |
-| Project | Self-contained QWIR text and QWB binary save/reopen | Cloud projects, collaboration, version history, redo branches |
-| Limits | Up to 8,192 px per side, 16,777,216 pixels, 128 MiB encoded bytes, 32 undo states (engine defaults) | Larger canvases, 32-bit hosts, background cancellation, installers, file associations, automatic updates |
+| Open | Static 8-bit PNG colour types 0/2/3/4/6 with `tRNS`; 8-bit JPEG (baseline and progressive where the decoder accepts it); QWIR/QWB detected by content | Animated/multi-frame PNG, 16-bit PNG, GIF, WebP, HEIC, AVIF, TIFF, RAW, colour management |
+| Browse | One active picture, a same-directory raster sequence on safe local fixed drives, an on-demand thumbnail strip, optional one-ahead/one-behind prefetch in a separate worker | Recursive galleries, libraries/catalogues, cloud or UNC auto-expansion, browsing QWIR/QWB neighbours, tabs, a home page, persistent recents |
+| View | Fit, DPI-correct physical 100%, 2%–3200% zoom, pointer anchoring, pan, temporary 90° view rotation, light/dark, transparent backdrops, in-app focus | Arbitrary-angle view rotation, editing EXIF orientation automatically, OS-exclusive fullscreen, a persistent saved zoom per file on disk |
+| Edit | Whole-canvas crop, 90/180/270° rotation, rational nearest-neighbour scaling, grayscale and duplicate on one chosen instance, undo | Arbitrary-angle rotation, flip/mirror, per-instance transforms, smooth interpolation, blending, redo, cancelling a native call already in flight |
+| JPEG | Import; deterministic opaque-only export at the engine's built-in quality | Quality controls, chroma options, metadata or EXIF preservation, exporting transparency to JPEG |
+| Metadata | Diagnostics for provenance, lossy origin, dropped metadata, raw EXIF orientation and opacity; properties explains an ignored EXIF direction | Applying EXIF orientation, writing EXIF/ICC/XMP, or colour-managing profiles |
+| Project | Self-contained QWIR text and QWB binary save/reopen; instance menu when a project has layers; copy shares the selected resource | Cloud projects, collaboration, version history, redo branches |
+| Limits | Up to 8,192 px per side, 16,777,216 pixels, 128 MiB encoded bytes, 32 undo states (engine defaults) | Larger canvases, 32-bit hosts, background cancellation of an SDK call, installers, file associations, automatic updates |
 
-Edits live only in the current tab until exported. Closing a tab discards that session after confirmation. Exporting never writes to the opened file. Size limits and rejected operations are reported in Chinese with the SDK's stable detail token available in the properties view.
+Edits live only in the current edit session until exported. The source path is never opened for writing. When an image is missing or rejected, the old committed frame remains visible where one exists and the error names the file; retrying a failed target is possible by navigating to it again. Because the native SDK calls are synchronous, cancelling or superseding work is implemented at the worker boundary: Viewer discards stale results and closes their resources, while a call already inside the SDK is allowed to finish. Viewer does not claim interruptible native decoding or rendering.
+
+See the [design notes](docs/DESIGN.md) for the visual and interaction model. The light, dark and transparent previews use the public artwork in [docs/samples](docs/samples); the edit preview uses a synthetic demo image. None comes from user files.
 
 ## Build from source
 
-Requirements: Windows x64, Flutter 3.41.8 stable with Dart 3.11, and Visual Studio 2022 with the Desktop development with C++ workload. The verified SDK DLL is already bundled at `third_party/quirewise/quirewise_image_sdk.dll`; its checksum and upstream revisions are recorded in [third_party/quirewise/UPSTREAM.md](third_party/quirewise/UPSTREAM.md).
+Requirements: Windows x64, Flutter 3.41.8 stable with Dart 3.11.5, and Visual Studio 2022 with the Desktop development with C++ workload. The verified SDK DLL is already bundled at `third_party/quirewise/quirewise_image_sdk.dll`; its checksum and upstream revisions are recorded in [third_party/quirewise/UPSTREAM.md](third_party/quirewise/UPSTREAM.md).
 
 ```powershell
 flutter pub get
@@ -63,13 +100,13 @@ Viewer uses the Dart FFI binding `quirewise_image` from the [Quirewise Image SDK
 - close snapshots, projects, and the runtime in order, and turn native failures into structured diagnostics;
 - place duplicates to the right of the current canvas (the same rule as `qwi_editor.dart`).
 
-Because `examples/dart` is a command-line program, Viewer adds a worker isolate per open project, atomic frame swaps in the interface, crop handles, editable session state, export protection, and Windows shell integration. No upstream example is presented as an installer or a GUI.
+Because `examples/dart` is a command-line program, Viewer adds worker isolates, latest-wins request handling, bounded caches, atomic frame swaps, a high-DPI canvas controller, on-demand edit sessions, export protection, and Windows shell integration. No upstream example is presented as an installer or a GUI.
 
 The interface reuses [LumaLeaf Design](https://github.com/LumaLeaf/lumaleaf-design) tokens, the folded-leaf mark, primitives, and shell geometry. Viewer adds its own aurora-teal identity so Reader and Viewer remain distinct in the taskbar and in documentation.
 
 ## Privacy, license, and credits
 
-Viewer reads local files, writes only the export path you choose, and makes no network requests. Read [PRIVACY.md](PRIVACY.md) for the exact data stored on disk.
+Viewer reads local files, writes only the export path you choose, and makes no network requests. Preferences are a single local `preferences.json`; an older `state.json` is read once as a dark-mode fallback when no preferences exist, then left byte-for-byte alone. Read [PRIVACY.md](PRIVACY.md) for the exact data stored on disk.
 
 Source code is [Apache-2.0](LICENSE). The bundled Quirewise Image SDK and its native dependencies are MIT-licensed; notices and full license texts are in [third_party/quirewise](third_party/quirewise) and are copied into `data\licenses\quirewise\` by the build. Flutter's build also writes the notices for Dart packages to `data\flutter_assets\NOTICES.Z`.
 

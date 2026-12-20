@@ -1,7 +1,7 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lumaleaf_viewer/src/models.dart';
 import 'package:lumaleaf_viewer/src/persistence.dart';
 import 'package:path/path.dart' as p;
 
@@ -9,125 +9,139 @@ void main() {
   late Directory temp;
 
   setUp(() async {
-    temp = await Directory.systemTemp.createTemp('lumaleaf-viewer-store-');
+    temp = await Directory.systemTemp.createTemp('lumaleaf-viewer-prefs-');
   });
 
   tearDown(() async {
     if (await temp.exists()) await temp.delete(recursive: true);
   });
 
-  test('missing and malformed state files are harmless', () async {
-    final store = FileViewerStore(File(p.join(temp.path, 'state.json')));
-    final empty = await store.load();
-    expect(empty.dark, isFalse);
-    expect(empty.recents, isEmpty);
-
-    await store.file.writeAsString('not-json{');
-    final broken = await store.load();
-    expect(broken.recents, isEmpty);
-
-    await store.file.writeAsString('[1,2,3]');
-    final wrongShape = await store.load();
-    expect(wrongShape.recents, isEmpty);
+  test('missing preferences produce documented defaults', () {
+    final store = FilePreferencesStore(File(p.join(temp.path, 'preferences.json')));
+    final prefs = store.loadSync();
+    expect(prefs.dark, isFalse);
+    expect(prefs.bottomBarMode, BottomBarMode.pinned);
+    expect(prefs.backdrop, TransparentBackdrop.checker);
   });
 
-  test('saves preferences and recents atomically, then reloads them', () async {
-    final file = File(p.join(temp.path, 'nested', 'state.json'));
-    final store = FileViewerStore(file);
-    final when = DateTime(2026, 12, 19, 9, 30);
-    await store.save(
-      ViewerStoredState(
+  test('saves only the small preference object atomically', () async {
+    final file = File(p.join(temp.path, 'preferences.json'));
+    final store = FilePreferencesStore(file);
+    const prefs = ViewerPreferences(
+      dark: true,
+      bottomBarMode: BottomBarMode.auto,
+      backdrop: TransparentBackdrop.black,
+    );
+    await store.save(prefs);
+    final raw = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+    expect(raw.keys.toSet(), <String>{'version', 'dark', 'bottomBar', 'backdrop'});
+    expect(raw['version'], 1);
+    expect(raw['dark'], isTrue);
+    expect(raw['bottomBar'], 'auto');
+    expect(raw['backdrop'], 'black');
+    expect(raw.containsKey('recents'), isFalse);
+    final reloaded = FilePreferencesStore(file).loadSync();
+    expect(reloaded.dark, isTrue);
+    expect(reloaded.bottomBarMode, BottomBarMode.auto);
+    expect(reloaded.backdrop, TransparentBackdrop.black);
+    final leftovers = temp.listSync().where((e) => e.path.endsWith('.tmp')).toList();
+    expect(leftovers, isEmpty);
+  });
+
+  test('rapid saves are serialized and the newest revision wins', () async {
+    final file = File(p.join(temp.path, 'preferences.json'));
+    final store = FilePreferencesStore(file);
+    final first = store.save(const ViewerPreferences(dark: true));
+    final second = store.save(
+      const ViewerPreferences(
+        dark: false,
+        bottomBarMode: BottomBarMode.auto,
+        backdrop: TransparentBackdrop.white,
+      ),
+    );
+    final third = store.save(
+      const ViewerPreferences(
         dark: true,
-        recents: <RecentImage>[
-          RecentImage(
-            path: r'C:\Pictures\garden.png',
-            title: 'garden.png',
-            width: 1600,
-            height: 1200,
-            source: ViewerSourceFormat.png,
-            updatedAt: when,
-          ),
-          RecentImage(
-            path: r'C:\Pictures\late.qwir',
-            title: 'late.qwir',
-            width: 48,
-            height: 32,
-            source: ViewerSourceFormat.qwir,
-            updatedAt: when.subtract(const Duration(days: 1)),
-          ),
-        ],
+        bottomBarMode: BottomBarMode.auto,
+        backdrop: TransparentBackdrop.black,
       ),
     );
-    expect(await file.exists(), isTrue);
-    final restored = await FileViewerStore(file).load();
-    expect(restored.dark, isTrue);
-    expect(restored.recents, hasLength(2));
-    expect(restored.recents.first.title, 'garden.png');
-    expect(restored.recents.first.width, 1600);
-    expect(restored.recents.first.source, ViewerSourceFormat.png);
-    expect(restored.recents.first.updatedAt, when);
-    expect(restored.recents.last.source, ViewerSourceFormat.qwir);
+    await Future.wait(<Future<void>>[first, second, third]);
+    final loaded = store.loadSync();
+    expect(loaded.dark, isTrue);
+    expect(loaded.bottomBarMode, BottomBarMode.auto);
+    expect(loaded.backdrop, TransparentBackdrop.black);
   });
 
-  test('drops entries without a path but keeps valid neighbours', () async {
-    final file = File(p.join(temp.path, 'state.json'));
+  test('legacy state.json is only a first-run dark fallback and is never modified', () async {
+    final legacy = File(p.join(temp.path, 'state.json'));
+    final legacyBytes = utf8.encode(
+      jsonEncode(<String, Object?>{
+        'version': 1,
+        'dark': true,
+        'recents': <Map<String, Object?>>[
+          <String, Object?>{
+            'path': r'C:\private\old-photo.png',
+            'title': 'old-photo.png',
+            'width': 10,
+            'height': 20,
+            'source': 'png',
+            'updatedAt': '2026-01-02T03:04:05.000',
+          },
+        ],
+      }),
+    );
+    await legacy.writeAsBytes(legacyBytes, flush: true);
+    final prefsFile = File(p.join(temp.path, 'preferences.json'));
+    final store = FilePreferencesStore(prefsFile);
+    expect(store.hasLegacyFile, isTrue);
+    final initial = store.loadSync();
+    expect(initial.dark, isTrue);
+    expect(initial.bottomBarMode, BottomBarMode.pinned);
+    // Reading legacy recents would be unnecessary; the new model cannot hold
+    // them, and the only file written is preferences.json.
+    await store.save(const ViewerPreferences(dark: false));
+    expect(await legacy.readAsBytes(), orderedEquals(legacyBytes));
+    final parsedNew = jsonDecode(await prefsFile.readAsString()) as Map;
+    expect(parsedNew.containsKey('recents'), isFalse);
+    expect(store.loadSync().dark, isFalse);
+    expect(store.loadSync().bottomBarMode, BottomBarMode.pinned);
+  });
+
+  test('legacy dark only applies until new preferences exist', () async {
+    final legacy = File(p.join(temp.path, 'state.json'));
+    await legacy.writeAsString(jsonEncode(<String, Object?>{'version': 1, 'dark': true, 'recents': []}));
+    final file = File(p.join(temp.path, 'preferences.json'));
+    final store = FilePreferencesStore(file);
+    expect(store.loadSync().dark, isTrue);
+    await store.save(const ViewerPreferences(dark: false));
+    expect(store.loadSync().dark, isFalse);
+    expect(await legacy.exists(), isTrue);
+  });
+
+  test('malformed files fall back harmlessly and unknown enum values use defaults', () async {
+    final file = File(p.join(temp.path, 'preferences.json'));
+    await file.writeAsString('{not json');
+    final store = FilePreferencesStore(file);
+    expect(store.loadSync().dark, isFalse);
     await file.writeAsString(
-      '{"version":1,"dark":false,"recents":['
-      '{"path":"","title":"missing","width":1,"height":1,"source":"png"},'
-      '{"path":"C:/ok.png","title":"ok.png","width":12,"height":10,"source":"png"}'
-      ']}',
+      jsonEncode(<String, Object?>{'dark': true, 'bottomBar': 'nope', 'backdrop': 42}),
     );
-    final restored = await FileViewerStore(file).load();
-    expect(restored.recents, hasLength(1));
-    expect(restored.recents.single.path, 'C:/ok.png');
+    final partial = store.loadSync();
+    expect(partial.dark, isTrue);
+    expect(partial.bottomBarMode, BottomBarMode.pinned);
+    expect(partial.backdrop, TransparentBackdrop.checker);
+    final legacy = File(p.join(temp.path, 'state.json'));
+    await legacy.writeAsString('not json either');
+    await file.delete();
+    expect(store.loadSync().dark, isFalse);
   });
 
-  test('serializes rapid saves so the newest revision wins', () async {
-    final store = FileViewerStore(File(p.join(temp.path, 'state.json')));
-    final futures = <Future<void>>[];
-    for (var i = 0; i < 8; i++) {
-      futures.add(
-        store.save(
-          ViewerStoredState(
-            dark: i.isEven,
-            recents: <RecentImage>[
-              RecentImage(
-                path: 'C:/$i.png',
-                title: '$i.png',
-                width: i + 1,
-                height: 1,
-                source: ViewerSourceFormat.png,
-                updatedAt: DateTime(2026, 12, 19, 12, i),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-    await Future.wait(futures);
-    final restored = await store.load();
-    expect(restored.dark, isFalse);
-    expect(restored.recents.single.title, '7.png');
-  });
-
-  test('memory store is a synchronous-completing test double', () async {
-    final store = MemoryViewerStore(
-      initial: ViewerStoredState(
-        recents: <RecentImage>[
-          RecentImage(
-            path: 'C:/a.png',
-            title: 'a.png',
-            width: 4,
-            height: 3,
-            source: ViewerSourceFormat.png,
-            updatedAt: DateTime(2026),
-          ),
-        ],
-      ),
-    );
-    final loaded = await store.load();
-    expect(loaded.recents.single.title, 'a.png');
-    await store.save(const ViewerStoredState(dark: true));
+  test('memory store is synchronous and updates its value', () async {
+    final store = MemoryPreferencesStore();
+    expect(store.loadSync().dark, isFalse);
+    await store.save(const ViewerPreferences(dark: true, bottomBarMode: BottomBarMode.auto));
     expect(store.value.dark, isTrue);
+    expect(store.loadSync().bottomBarMode, BottomBarMode.auto);
   });
 }

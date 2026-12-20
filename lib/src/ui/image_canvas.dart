@@ -3,109 +3,311 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:lumaleaf_design/lumaleaf_design.dart';
 
+import '../persistence.dart';
 import '../state/canvas_controller.dart';
 import '../state/crop_geometry.dart';
-import '../state/viewer_tab.dart';
+import 'viewer_theme.dart';
 
-class _CropDrag {
-  _CropDrag({
-    required this.handle,
-    required this.startRect,
-    required this.startPointer,
-    required this.pointer,
-  });
+enum EdgeSide { previous, next }
 
-  final CropHandle handle;
-  final Rect startRect;
-  final Offset startPointer;
-  final int pointer;
-}
-
+/// The single image stage. It owns pointer intent (edge click vs pan vs crop vs
+/// double click) using raw desktop pointer events so no gesture recognizer can
+/// delay or steal edge navigation. Visual arrows are non-interactive overlays:
+/// the whole edge strip is interpreted by this same pointer handler.
 class ImageCanvas extends StatefulWidget {
   const ImageCanvas({
     super.key,
-    required this.tab,
     required this.canvas,
     required this.c,
+    required this.image,
     required this.dark,
+    required this.transparentImage,
+    required this.backdrop,
+    required this.spaceHeld,
     this.cropActive = false,
     this.cropRect,
     this.onCropChanged,
-    this.panOverride = false,
-    this.onRequestFocus,
-    this.focusMode = false,
+    this.canPrevious = false,
+    this.canNext = false,
+    this.showPreviousArrow = false,
+    this.showNextArrow = false,
+    this.enableEdgeNavigation = false,
+    this.onEdgeHover,
+    this.onPrevious,
+    this.onNext,
+    this.onPanStarted,
+    this.onDoubleClick,
+    this.onFocusRequested,
   });
 
-  final ViewerTab tab;
   final ViewerCanvasController canvas;
   final InkColors c;
+  final ui.Image? image;
   final bool dark;
+  final bool transparentImage;
+  final TransparentBackdrop backdrop;
+  final bool spaceHeld;
   final bool cropActive;
   final Rect? cropRect;
   final ValueChanged<Rect>? onCropChanged;
-  final bool panOverride;
-  final VoidCallback? onRequestFocus;
-  final bool focusMode;
+  final bool canPrevious;
+  final bool canNext;
+  final bool showPreviousArrow;
+  final bool showNextArrow;
+  final bool enableEdgeNavigation;
+  final ValueChanged<EdgeSide?>? onEdgeHover;
+  final VoidCallback? onPrevious;
+  final VoidCallback? onNext;
+  final VoidCallback? onPanStarted;
+  final ValueChanged<Offset>? onDoubleClick;
+  final VoidCallback? onFocusRequested;
 
   @override
   State<ImageCanvas> createState() => _ImageCanvasState();
 }
 
 class _ImageCanvasState extends State<ImageCanvas> {
+  Size _logicalSize = Size.zero;
+  double _lastDpr = 0;
+
+  int? _activePointer;
+  Offset? _downPosition;
+  Offset? _lastPosition;
+  bool _moved = false;
   bool _panning = false;
-  Offset _lastPointer = Offset.zero;
-  int? _panPointer;
-  _CropDrag? _cropDrag;
-  CropHandle _hoverHandle = CropHandle.none;
-  Size _viewport = Size.zero;
-  bool _syncScheduled = false;
-  Offset _doubleTapPoint = Offset.zero;
+  bool _panCandidate = false;
+  EdgeSide? _downEdge;
+  DateTime? _lastClickTime;
+  Offset? _lastClickPosition;
+
+  bool _cropDragging = false;
+  CropHandle? _cropHandle;
+  Rect? _cropStart;
+  Offset? _cropDown;
+  Offset? _hoverPosition;
 
   @override
   void initState() {
     super.initState();
-    _scheduleSync();
+    widget.canvas.addListener(_onCanvasChanged);
   }
 
   @override
   void didUpdateWidget(covariant ImageCanvas oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.tab != widget.tab) {
-      _panning = false;
-      _panPointer = null;
-      _cropDrag = null;
-      _hoverHandle = CropHandle.none;
-      _lastPointer = Offset.zero;
+    if (oldWidget.canvas != widget.canvas) {
+      oldWidget.canvas.removeListener(_onCanvasChanged);
+      widget.canvas.addListener(_onCanvasChanged);
     }
-    _scheduleSync();
   }
 
-  void _scheduleSync() {
-    if (_syncScheduled) return;
-    _syncScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _syncScheduled = false;
-      if (!mounted) return;
-      final canvas = widget.canvas;
-      if (!_viewport.isEmpty) canvas.setViewport(_viewport);
-      if (widget.tab.displayedImage != null) {
-        canvas.attachImage(widget.tab.displayPixelSize);
+  @override
+  void dispose() {
+    widget.canvas.removeListener(_onCanvasChanged);
+    super.dispose();
+  }
+
+  void _onCanvasChanged() {
+    if (mounted) setState(() {});
+  }
+
+  double _edgeWidth() {
+    final width = widget.canvas.viewport.width > 0
+        ? widget.canvas.viewport.width
+        : _logicalSize.width;
+    return (width * 0.07).clamp(54.5, 100.0).toDouble();
+  }
+
+  EdgeSide? _edgeAt(Offset local) {
+    if (!widget.enableEdgeNavigation || widget.cropActive) return null;
+    final width = _logicalSize.width;
+    final zone = _edgeWidth();
+    if (local.dx < 0 || local.dx > width) return null;
+    if (widget.canPrevious && local.dx <= zone) return EdgeSide.previous;
+    if (widget.canNext && local.dx >= width - zone) return EdgeSide.next;
+    return null;
+  }
+
+  void _notifyHover(EdgeSide? side) {
+    widget.onEdgeHover?.call(side);
+  }
+
+  void _activateEdge(EdgeSide side) {
+    if (!widget.enableEdgeNavigation) return;
+    if (side == EdgeSide.previous) {
+      if (widget.canPrevious) widget.onPrevious?.call();
+    } else {
+      if (widget.canNext) widget.onNext?.call();
+    }
+  }
+
+  void _onHover(PointerHoverEvent event) {
+    _hoverPosition = event.localPosition;
+    if (widget.cropActive) setState(() {});
+    _notifyHover(_edgeAt(event.localPosition));
+  }
+
+  void _onExit(PointerExitEvent event) {
+    _notifyHover(null);
+  }
+
+  void _onDown(PointerDownEvent event) {
+    final buttons = event.buttons;
+    if (buttons & kBackMouseButton != 0) {
+      if (widget.enableEdgeNavigation && widget.canPrevious) {
+        widget.onPrevious?.call();
       }
-    });
+      return;
+    }
+    if (buttons & kForwardMouseButton != 0) {
+      if (widget.enableEdgeNavigation && widget.canNext) {
+        widget.onNext?.call();
+      }
+      return;
+    }
+    final primary = buttons & kPrimaryMouseButton != 0;
+    final middle = buttons & kMiddleMouseButton != 0;
+    if (!primary && !middle) return;
+    widget.onFocusRequested?.call();
+    if (widget.cropActive) {
+      if (!primary) return;
+      _beginCrop(event.pointer, event.localPosition);
+      return;
+    }
+    if (middle) {
+      if (!widget.canvas.canPan) return;
+      _activePointer = event.pointer;
+      _downPosition = event.localPosition;
+      _lastPosition = event.localPosition;
+      _moved = true;
+      _panning = true;
+      _panCandidate = true;
+      _downEdge = null;
+      widget.onPanStarted?.call();
+      setState(() {});
+      return;
+    }
+    _activePointer = event.pointer;
+    _downPosition = event.localPosition;
+    _lastPosition = event.localPosition;
+    _moved = false;
+    _panning = false;
+    _panCandidate = true;
+    _downEdge = _edgeAt(event.localPosition);
+    if (widget.spaceHeld && widget.canvas.canPan) {
+      _moved = true;
+      _panning = true;
+      _downEdge = null;
+      widget.onPanStarted?.call();
+      setState(() {});
+    }
   }
 
-  MouseCursor get _cursor {
-    if (widget.cropActive && widget.cropRect != null) {
-      final active = _cropDrag?.handle ?? _hoverHandle;
-      if (active != CropHandle.none) return cropHandleCursor(active);
-      return SystemMouseCursors.precise;
+  void _onMove(PointerMoveEvent event) {
+    if (event.pointer != _activePointer) return;
+    if (widget.cropActive) {
+      if (_cropDragging) _updateCrop(event.localPosition);
+      return;
     }
-    if (_panning) return SystemMouseCursors.grabbing;
-    if (widget.panOverride) return SystemMouseCursors.grab;
-    return SystemMouseCursors.basic;
+    final last = _lastPosition;
+    final down = _downPosition;
+    if (last == null || down == null) return;
+    if (!_moved) {
+      if ((event.localPosition - down).distance < 5.0) return;
+      _moved = true;
+      _downEdge = null;
+      if (_panCandidate && widget.canvas.canPan) {
+        _panning = true;
+        widget.onPanStarted?.call();
+      }
+      setState(() {});
+    }
+    if (_panning) {
+      widget.canvas.panBy(event.localPosition - last);
+      _lastPosition = event.localPosition;
+    }
+  }
+
+  void _onUp(PointerUpEvent event) {
+    if (event.pointer != _activePointer) return;
+    if (widget.cropActive) {
+      _cropDragging = false;
+      _cropHandle = null;
+      _cropStart = null;
+      _cropDown = null;
+      _activePointer = null;
+      setState(() {});
+      return;
+    }
+    final edge = _downEdge;
+    final moved = _moved;
+    final local = event.localPosition;
+    _activePointer = null;
+    _downPosition = null;
+    _lastPosition = null;
+    _downEdge = null;
+    _panCandidate = false;
+    final wasPanning = _panning;
+    _panning = false;
+    _moved = false;
+    if (mounted) setState(() {});
+    if (wasPanning) return;
+    if (!moved) {
+      if (edge != null) {
+        _lastClickTime = null;
+        _activateEdge(edge);
+        _notifyHover(_edgeAt(local));
+        return;
+      }
+      final now = DateTime.now();
+      final lastTime = _lastClickTime;
+      final lastPos = _lastClickPosition;
+      if (lastTime != null &&
+          lastPos != null &&
+          now.difference(lastTime) <= const Duration(milliseconds: 360) &&
+          (local - lastPos).distance <= 6) {
+        _lastClickTime = null;
+        _lastClickPosition = null;
+        widget.onDoubleClick?.call(local);
+      } else {
+        _lastClickTime = now;
+        _lastClickPosition = local;
+      }
+    }
+  }
+
+  void _onCancel(PointerCancelEvent event) {
+    if (event.pointer != _activePointer) return;
+    _clearPointer();
+  }
+
+  void _clearPointer() {
+    _activePointer = null;
+    _downPosition = null;
+    _lastPosition = null;
+    _moved = false;
+    _panning = false;
+    _panCandidate = false;
+    _downEdge = null;
+    _cropDragging = false;
+    _cropHandle = null;
+    _cropStart = null;
+    _cropDown = null;
+  }
+
+  void _onSignal(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent) return;
+    final delta = event.scrollDelta;
+    if (delta.dy != 0) {
+      widget.onPanStarted?.call();
+      final factor = math.pow(1.0015, -delta.dy).toDouble();
+      widget.canvas.zoomBy(factor, focalPoint: event.localPosition);
+    } else if (delta.dx != 0 && !widget.cropActive) {
+      widget.onPanStarted?.call();
+      widget.canvas.panBy(Offset(-delta.dx, 0));
+    }
   }
 
   Rect? _cropViewport() {
@@ -118,293 +320,352 @@ class _ImageCanvasState extends State<ImageCanvas> {
     );
   }
 
-  void _onPointerDown(PointerDownEvent event) {
-    widget.onRequestFocus?.call();
+  void _beginCrop(int pointer, Offset local) {
+    final viewport = _cropViewport();
+    final crop = widget.cropRect;
+    if (viewport == null || crop == null) return;
+    final handle = hitTestCrop(viewport, local, tolerance: 11);
+    if (handle == CropHandle.none) return;
+    _activePointer = pointer;
+    _cropDragging = true;
+    _cropHandle = handle;
+    _cropStart = crop;
+    _cropDown = local;
+    setState(() {});
+  }
+
+  void _updateCrop(Offset local) {
+    final handle = _cropHandle;
+    final start = _cropStart;
+    final down = _cropDown;
+    final imageRect = widget.canvas.imageRect;
+    if (handle == null || start == null || down == null) {
+      return;
+    }
+    if (imageRect.width <= 0 || imageRect.height <= 0) return;
+    final delta = local - down;
+    final deltaPixels = Offset(
+      delta.dx * widget.canvas.imageSize.width / imageRect.width,
+      delta.dy * widget.canvas.imageSize.height / imageRect.height,
+    );
+    final width = widget.canvas.sourceSize.width.round();
+    final height = widget.canvas.sourceSize.height.round();
+    final next = handle == CropHandle.move
+        ? moveCropRect(start, deltaPixels, width, height)
+        : resizeCropRect(start, handle, deltaPixels, width, height);
+    widget.onCropChanged?.call(next);
+  }
+
+  MouseCursor _cursor() {
     if (widget.cropActive) {
-      final crop = widget.cropRect;
-      final cropViewport = _cropViewport();
-      if (crop == null || cropViewport == null) return;
-      final handle = hitTestCrop(cropViewport, event.localPosition);
-      if (handle == CropHandle.none) return;
-      setState(() {
-        _hoverHandle = handle;
-        _cropDrag = _CropDrag(
-          handle: handle,
-          startRect: crop,
-          startPointer: event.localPosition,
-          pointer: event.pointer,
-        );
-      });
-      return;
-    }
-    final middle = event.buttons & kMiddleMouseButton != 0;
-    if (!(widget.panOverride || middle)) return;
-    setState(() {
-      _panning = true;
-      _panPointer = event.pointer;
-      _lastPointer = event.localPosition;
-    });
-  }
-
-  void _onPointerMove(PointerMoveEvent event) {
-    final cropDrag = _cropDrag;
-    if (cropDrag != null && cropDrag.pointer == event.pointer) {
-      final delta = (event.localPosition - cropDrag.startPointer) /
-          widget.canvas.zoom;
-      final image = widget.canvas.imageSize;
-      final next = resizeCropRect(
-        cropDrag.startRect,
-        cropDrag.handle,
-        delta,
-        image.width.round(),
-        image.height.round(),
-      );
-      widget.onCropChanged?.call(next);
-      return;
-    }
-    if (!_panning || event.pointer != _panPointer) return;
-    final delta = event.localPosition - _lastPointer;
-    _lastPointer = event.localPosition;
-    widget.canvas.panBy(delta);
-  }
-
-  void _endPointer(int pointer) {
-    if (_cropDrag?.pointer == pointer || _panPointer == pointer) {
-      setState(() {
-        if (_cropDrag?.pointer == pointer) _cropDrag = null;
-        if (_panPointer == pointer) {
-          _panPointer = null;
-          _panning = false;
-        }
-      });
-    }
-  }
-
-  void _onPointerSignal(PointerSignalEvent event) {
-    if (event is! PointerScrollEvent) return;
-    if (event.scrollDelta.dy == 0) {
-      if (event.scrollDelta.dx != 0) {
-        widget.canvas.panBy(Offset(-event.scrollDelta.dx, 0));
+      final viewport = _cropViewport();
+      if (_cropDragging && _cropHandle != null) {
+        return cropHandleCursor(_cropHandle!);
       }
-      return;
+      final hover = _hoverPosition;
+      if (viewport != null && hover != null) {
+        final handle = hitTestCrop(viewport, hover, tolerance: 9);
+        if (handle != CropHandle.none) return cropHandleCursor(handle);
+      }
+      return SystemMouseCursors.basic;
     }
-    final factor = math.pow(1.0015, -event.scrollDelta.dy).toDouble();
-    widget.canvas.zoomBy(factor, focalPoint: event.localPosition);
-  }
-
-  void _onHover(PointerHoverEvent event) {
-    if (!widget.cropActive || _cropDrag != null) return;
-    final cropViewport = _cropViewport();
-    final next = cropViewport == null
-        ? CropHandle.none
-        : hitTestCrop(cropViewport, event.localPosition);
-    if (next != _hoverHandle) setState(() => _hoverHandle = next);
-  }
-
-  void _clearHover() {
-    if (_hoverHandle != CropHandle.none) {
-      setState(() => _hoverHandle = CropHandle.none);
+    if (_panning) return SystemMouseCursors.grabbing;
+    if (widget.spaceHeld || widget.canvas.canPan) {
+      return SystemMouseCursors.grab;
     }
-  }
-
-  void _onDoubleTap() {
-    if (widget.cropActive) return;
-    final canvas = widget.canvas;
-    if (canvas.fitted) {
-      canvas.setZoom(1.0, focalPoint: _doubleTapPoint);
-    } else {
-      canvas.fit();
-    }
+    return SystemMouseCursors.basic;
   }
 
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        _viewport = Size(constraints.maxWidth, constraints.maxHeight);
-        _scheduleSync();
-        final image = widget.tab.displayedImage;
-        return MouseRegion(
-          cursor: _cursor,
-          onHover: _onHover,
-          onExit: (_) => _clearHover(),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onDoubleTapDown: (details) =>
-                _doubleTapPoint = details.localPosition,
-            onDoubleTap: _onDoubleTap,
-            child: Listener(
-              behavior: HitTestBehavior.opaque,
-              onPointerDown: _onPointerDown,
-              onPointerMove: _onPointerMove,
-              onPointerUp: (event) => _endPointer(event.pointer),
-              onPointerCancel: (event) => _endPointer(event.pointer),
-              onPointerSignal: _onPointerSignal,
-              child: RepaintBoundary(
-                child: CustomPaint(
-                  painter: _CanvasPainter(
-                    canvas: widget.canvas,
-                    image: image,
-                    cropRect: widget.cropRect,
-                    cropActive: widget.cropActive,
-                    c: widget.c,
-                    dark: widget.dark,
-                    focusMode: widget.focusMode,
+        final size = constraints.biggest;
+        final dpr = MediaQuery.devicePixelRatioOf(context);
+        final needsMetricsSync = _logicalSize != size || _lastDpr != dpr;
+        _logicalSize = size;
+        _lastDpr = dpr;
+        if (needsMetricsSync) {
+          // Layout geometry cannot call ChangeNotifier.notifyListeners during
+          // build; sync the controller's logical viewport and DPR right after
+          // this frame. Until then the painter draws only the neutral backdrop.
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            widget.canvas.setDevicePixelRatio(dpr);
+            widget.canvas.setViewport(size);
+          });
+        }
+        final zone = _edgeWidth();
+        return Stack(
+          fit: StackFit.expand,
+          clipBehavior: Clip.hardEdge,
+          children: [
+            Positioned.fill(
+              child: MouseRegion(
+                cursor: _cursor(),
+                onExit: _onExit,
+                child: Listener(
+                  behavior: HitTestBehavior.opaque,
+                  onPointerHover: _onHover,
+                  onPointerDown: _onDown,
+                  onPointerMove: _onMove,
+                  onPointerUp: _onUp,
+                  onPointerCancel: _onCancel,
+                  onPointerSignal: _onSignal,
+                  child: ClipRect(
+                    child: CustomPaint(
+                      painter: _ViewerPainter(
+                        canvas: widget.canvas,
+                        c: widget.c,
+                        image: widget.image,
+                        dark: widget.dark,
+                        transparentImage: widget.transparentImage,
+                        backdrop: widget.backdrop,
+                        cropActive: widget.cropActive,
+                        cropRect: widget.cropRect,
+                      ),
+                      child: const SizedBox.expand(),
+                    ),
                   ),
-                  size: Size.infinite,
                 ),
               ),
             ),
-          ),
+            if (widget.canPrevious)
+              Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: zone,
+                child: IgnorePointer(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 12),
+                      child: _EdgeArrow(
+                        visible: widget.showPreviousArrow,
+                        icon: Icons.chevron_left_rounded,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            if (widget.canNext)
+              Positioned(
+                right: 0,
+                top: 0,
+                bottom: 0,
+                width: zone,
+                child: IgnorePointer(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 12),
+                      child: _EdgeArrow(
+                        visible: widget.showNextArrow,
+                        icon: Icons.chevron_right_rounded,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
         );
       },
     );
   }
 }
 
-class _CanvasPainter extends CustomPainter {
-  const _CanvasPainter({
+class _EdgeArrow extends StatelessWidget {
+  const _EdgeArrow({required this.visible, required this.icon});
+
+  final bool visible;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedOpacity(
+      opacity: visible ? 1 : 0,
+      duration: const Duration(milliseconds: 120),
+      curve: Curves.easeOut,
+      child: Container(
+        width: 34,
+        height: 48,
+        decoration: BoxDecoration(
+          color: const Color(0xCC17191D),
+          borderRadius: BorderRadius.circular(8),
+          boxShadow: const <BoxShadow>[
+            BoxShadow(
+              color: Color(0x26000000),
+              blurRadius: 7,
+              offset: Offset(0, 2),
+            ),
+          ],
+        ),
+        alignment: Alignment.center,
+        child: Icon(icon, color: const Color(0xFFF7F7F8), size: 27),
+      ),
+    );
+  }
+}
+
+class _ViewerPainter extends CustomPainter {
+  _ViewerPainter({
     required this.canvas,
-    required this.image,
-    required this.cropRect,
-    required this.cropActive,
     required this.c,
+    required this.image,
     required this.dark,
-    required this.focusMode,
+    required this.transparentImage,
+    required this.backdrop,
+    required this.cropActive,
+    required this.cropRect,
   });
 
   final ViewerCanvasController canvas;
-  final ui.Image? image;
-  final Rect? cropRect;
-  final bool cropActive;
   final InkColors c;
+  final ui.Image? image;
   final bool dark;
-  final bool focusMode;
+  final bool transparentImage;
+  final TransparentBackdrop backdrop;
+  final bool cropActive;
+  final Rect? cropRect;
 
   @override
-  void paint(ui.Canvas context, Size size) {
-    final current = image;
-    if (current == null || canvas.imageSize.isEmpty || size.isEmpty) return;
+  void paint(Canvas canvasPainter, Size size) {
+    final paint = Paint()..color = viewerCanvasBackdrop(c);
+    canvasPainter.drawRect(Offset.zero & size, paint);
+    final image = this.image;
+    if (image == null || !canvas.hasImage || canvas.viewport.isEmpty) return;
     final rect = canvas.imageRect;
-    if (rect.isEmpty) return;
+    final visible = rect.intersect(Offset.zero & size);
+    if (visible.isEmpty) return;
 
-    // Soft lift keeps the bitmap distinct from the surrounding workspace.
-    context.drawRect(
-      rect.shift(const Offset(0, 5)),
-      Paint()
-        ..color = Colors.black.withValues(alpha: dark ? 0.36 : 0.18)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 18),
-    );
-
-    // Alpha checkerboard scaled with the viewport, never with source pixels.
-    const cell = 8.0;
-    final light = dark ? const Color(0xFF494B52) : const Color(0xFFF7F7F8);
-    final shade = dark ? const Color(0xFF383A40) : const Color(0xFFDCDEE2);
-    final lightPaint = Paint()..color = light;
-    final shadePaint = Paint()..color = shade;
-    context.save();
-    context.clipRect(rect);
-    final columns = (rect.width / cell).ceil();
-    final rows = (rect.height / cell).ceil();
-    for (var row = 0; row < rows; row++) {
-      for (var column = 0; column < columns; column++) {
-        context.drawRect(
-          Rect.fromLTWH(
-            rect.left + column * cell,
-            rect.top + row * cell,
-            cell,
-            cell,
-          ),
-          (row + column).isEven ? lightPaint : shadePaint,
+    if (transparentImage) {
+      canvasPainter.save();
+      canvasPainter.clipRect(rect);
+      if (backdrop == TransparentBackdrop.checker) {
+        _paintChecker(canvasPainter, rect, visible);
+      } else {
+        canvasPainter.drawRect(
+          rect,
+          Paint()
+            ..color = backdrop == TransparentBackdrop.white
+                ? const Color(0xFFFFFFFF)
+                : const Color(0xFF000000),
         );
       }
+      canvasPainter.restore();
     }
-    context.restore();
 
-    // The decoded pixels are never re-encoded for display. The engine draws
-    // raw RGBA directly; zoom only changes the destination rectangle.
-    context.drawImageRect(
-      current,
-      Rect.fromLTWH(0, 0, current.width.toDouble(), current.height.toDouble()),
-      rect,
-      Paint()
-        ..filterQuality = FilterQuality.medium
-        ..isAntiAlias = false,
+    final sourceSize = canvas.sourceSize;
+    final turns = canvas.quarterTurns % 4;
+    final scale = canvas.logicalScale;
+    final dstWidth = sourceSize.width * scale;
+    final dstHeight = sourceSize.height * scale;
+    canvasPainter.save();
+    canvasPainter.translate(rect.center.dx, rect.center.dy);
+    if (turns != 0) canvasPainter.rotate(turns * math.pi / 2);
+    final destination = Rect.fromCenter(
+      center: Offset.zero,
+      width: dstWidth,
+      height: dstHeight,
     );
-    context.drawRect(
-      rect,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1
-        ..color = (dark ? Colors.white : Colors.black).withValues(alpha: 0.10),
+    final source = Rect.fromLTWH(
+      0,
+      0,
+      sourceSize.width.toDouble(),
+      sourceSize.height.toDouble(),
     );
+    final imagePaint = Paint()
+      ..isAntiAlias = false
+      ..filterQuality = canvas.zoom >= 0.999999
+          ? FilterQuality.none
+          : FilterQuality.medium;
+    canvasPainter.drawImageRect(image, source, destination, imagePaint);
+    canvasPainter.restore();
 
     if (cropActive && cropRect != null) {
-      _paintCrop(context, rect, cropRect!);
+      _paintCrop(canvasPainter, rect);
     }
   }
 
-  void _paintCrop(ui.Canvas context, Rect imageRect, Rect crop) {
-    final selection = cropViewportRect(crop, imageRect, canvas.imageSize);
-    final scrim = Path()
+  void _paintChecker(Canvas canvasPainter, Rect rect, Rect visible) {
+    const cell = 8.0;
+    final low = Paint()..color = viewerCheckerLow(c);
+    final high = Paint()..color = viewerCheckerHigh(c);
+    canvasPainter.drawRect(visible, low);
+    final firstCol = ((visible.left - rect.left) / cell).floor() - 1;
+    final lastCol = ((visible.right - rect.left) / cell).ceil();
+    final firstRow = ((visible.top - rect.top) / cell).floor() - 1;
+    final lastRow = ((visible.bottom - rect.top) / cell).ceil();
+    for (var row = firstRow; row <= lastRow; row++) {
+      for (var col = firstCol; col <= lastCol; col++) {
+        if (((row + col) & 1) == 0) continue;
+        final tile = Rect.fromLTWH(
+          rect.left + col * cell,
+          rect.top + row * cell,
+          cell,
+          cell,
+        );
+        if (tile.overlaps(visible)) canvasPainter.drawRect(tile, high);
+      }
+    }
+  }
+
+  void _paintCrop(Canvas canvasPainter, Rect imageRect) {
+    final crop = cropRect;
+    if (crop == null) return;
+    final viewport = cropViewportRect(crop, imageRect, canvas.imageSize);
+    final shade = Path()
       ..fillType = PathFillType.evenOdd
       ..addRect(imageRect)
-      ..addRect(selection);
-    context.drawPath(
-      scrim,
-      Paint()..color = Colors.black.withValues(alpha: dark ? 0.60 : 0.52),
-    );
-
-    final rulePaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.36)
+      ..addRect(viewport);
+    canvasPainter.drawPath(shade, Paint()..color = const Color(0x99000000));
+    final accent = const Color(0xFF40DCB0);
+    final line = Paint()
+      ..color = accent
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6;
+    canvasPainter.drawRect(viewport, line);
+    // Rule-of-thirds guides stay very quiet so pixel inspection is not noisy.
+    final guide = Paint()
+      ..color = const Color(0x59FFFFFF)
       ..strokeWidth = 1;
-    for (var i = 1; i <= 2; i++) {
-      final x = selection.left + selection.width * i / 3;
-      final y = selection.top + selection.height * i / 3;
-      context.drawLine(
-        Offset(x, selection.top),
-        Offset(x, selection.bottom),
-        rulePaint,
+    for (var i = 1; i < 3; i++) {
+      final x = viewport.left + viewport.width * i / 3;
+      final y = viewport.top + viewport.height * i / 3;
+      canvasPainter.drawLine(
+        Offset(x, viewport.top),
+        Offset(x, viewport.bottom),
+        guide,
       );
-      context.drawLine(
-        Offset(selection.left, y),
-        Offset(selection.right, y),
-        rulePaint,
+      canvasPainter.drawLine(
+        Offset(viewport.left, y),
+        Offset(viewport.right, y),
+        guide,
       );
     }
-
-    final accent = c.accent;
-    final border = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6
-      ..color = accent;
-    context.drawRect(selection, border);
-
-    final handleCentres = <Offset>[
-      selection.topLeft,
-      selection.topCenter,
-      selection.topRight,
-      selection.centerRight,
-      selection.bottomRight,
-      selection.bottomCenter,
-      selection.bottomLeft,
-      selection.centerLeft,
-    ];
-    final handleFill = Paint()..color = Colors.white;
+    final handleFill = Paint()..color = const Color(0xFFFFFFFF);
     final handleStroke = Paint()
+      ..color = const Color(0xFF202125)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4
-      ..color = accent;
-    for (final centre in handleCentres) {
-      final handle = RRect.fromRectAndRadius(
-        Rect.fromCenter(center: centre, width: 8, height: 8),
-        const Radius.circular(2),
-      );
-      context.drawRRect(handle, handleFill);
-      context.drawRRect(handle, handleStroke);
+      ..strokeWidth = 1.2;
+    final points = <Offset>[
+      viewport.topLeft,
+      viewport.topCenter,
+      viewport.topRight,
+      viewport.centerRight,
+      viewport.bottomRight,
+      viewport.bottomCenter,
+      viewport.bottomLeft,
+      viewport.centerLeft,
+    ];
+    for (final point in points) {
+      final handle = Rect.fromCenter(center: point, width: 8, height: 8);
+      canvasPainter.drawRect(handle, handleFill);
+      canvasPainter.drawRect(handle, handleStroke);
     }
   }
 
   @override
-  bool shouldRepaint(covariant _CanvasPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _ViewerPainter oldDelegate) => true;
 }

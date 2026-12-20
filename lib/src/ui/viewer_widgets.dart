@@ -3,7 +3,7 @@ import 'package:lumaleaf_design/lumaleaf_design.dart';
 
 import 'viewer_theme.dart';
 
-class ViewerIconButton extends StatelessWidget {
+class ViewerIconButton extends StatefulWidget {
   const ViewerIconButton({
     super.key,
     required this.c,
@@ -14,6 +14,7 @@ class ViewerIconButton extends StatelessWidget {
     this.enabled = true,
     this.size = 28,
     this.iconSize = 16,
+    this.focusNode,
   });
 
   final InkColors c;
@@ -24,37 +25,56 @@ class ViewerIconButton extends StatelessWidget {
   final bool enabled;
   final double size;
   final double iconSize;
+  final FocusNode? focusNode;
+
+  @override
+  State<ViewerIconButton> createState() => _ViewerIconButtonState();
+}
+
+class _ViewerIconButtonState extends State<ViewerIconButton> {
+  bool _focused = false;
 
   @override
   Widget build(BuildContext context) {
-    final activeNow = active && enabled;
+    final c = widget.c;
+    final enabled = widget.enabled;
+    final activeNow = widget.active && enabled;
+    final accent = viewerActiveAccent(c);
     final color = !enabled
         ? c.textTertiary.withValues(alpha: 0.45)
         : activeNow
-        ? c.accent
+        ? accent
         : c.textSecondary;
     return Tooltip(
-      message: tooltip,
+      message: widget.tooltip,
       child: Semantics(
         button: true,
         enabled: enabled,
-        label: tooltip,
+        label: widget.tooltip,
         child: SizedBox(
-          width: size,
-          height: size,
+          width: widget.size,
+          height: widget.size,
           child: Material(
             color: Colors.transparent,
             child: InkWell(
-              onTap: enabled ? onTap : null,
+              focusNode: widget.focusNode,
+              onFocusChange: (value) {
+                if (_focused != value && mounted) setState(() => _focused = value);
+              },
+              onTap: enabled ? widget.onTap : null,
               borderRadius: BorderRadius.circular(5),
               hoverColor: c.hover,
+              focusColor: Colors.transparent,
               highlightColor: c.pressed,
               child: Ink(
                 decoration: BoxDecoration(
                   color: activeNow ? c.accentSoft : Colors.transparent,
                   borderRadius: BorderRadius.circular(5),
+                  border: _focused
+                      ? Border.all(color: accent, width: 1.4)
+                      : null,
                 ),
-                child: Icon(icon, size: iconSize, color: color),
+                child: Icon(widget.icon, size: widget.iconSize, color: color),
               ),
             ),
           ),
@@ -64,7 +84,7 @@ class ViewerIconButton extends StatelessWidget {
   }
 }
 
-class ViewerTextButton extends StatelessWidget {
+class ViewerTextButton extends StatefulWidget {
   const ViewerTextButton({
     super.key,
     required this.c,
@@ -75,6 +95,11 @@ class ViewerTextButton extends StatelessWidget {
     this.mono = false,
     this.height = 26,
     this.padding = const EdgeInsets.symmetric(horizontal: 9),
+    this.leading,
+    this.trailing,
+    this.tooltip,
+    this.focusNode,
+    this.fontSize = 12,
   });
 
   final InkColors c;
@@ -85,47 +110,86 @@ class ViewerTextButton extends StatelessWidget {
   final bool mono;
   final double height;
   final EdgeInsetsGeometry padding;
+  final IconData? leading;
+  final IconData? trailing;
+  final String? tooltip;
+  final FocusNode? focusNode;
+  final double fontSize;
+
+  @override
+  State<ViewerTextButton> createState() => _ViewerTextButtonState();
+}
+
+class _ViewerTextButtonState extends State<ViewerTextButton> {
+  bool _focused = false;
 
   @override
   Widget build(BuildContext context) {
-    final activeNow = active && enabled;
+    final c = widget.c;
+    final enabled = widget.enabled;
+    final activeNow = widget.active && enabled;
+    final accent = viewerActiveAccent(c);
     final color = !enabled
         ? c.textTertiary.withValues(alpha: 0.45)
         : activeNow
-        ? c.accent
+        ? accent
         : c.textSecondary;
-    return Semantics(
+    final child = Semantics(
       button: true,
       enabled: enabled,
-      label: label,
+      label: widget.label,
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          onTap: enabled ? onTap : null,
+          focusNode: widget.focusNode,
+          onFocusChange: (value) {
+            if (_focused != value && mounted) setState(() => _focused = value);
+          },
+          onTap: enabled ? widget.onTap : null,
           borderRadius: BorderRadius.circular(4),
           hoverColor: c.hover,
+          focusColor: Colors.transparent,
           highlightColor: c.pressed,
           child: Ink(
-            height: height,
-            padding: padding,
+            height: widget.height,
+            padding: widget.padding,
             decoration: BoxDecoration(
               color: activeNow ? c.accentSoft : Colors.transparent,
               borderRadius: BorderRadius.circular(4),
+              border: _focused
+                  ? Border.all(color: accent, width: 1.4)
+                  : null,
             ),
-            child: Center(
-              widthFactor: 1,
-              child: Text(
-                label,
-                style: (mono ? T.numSm : T.ui12).copyWith(
-                  color: color,
-                  fontWeight: activeNow ? FontWeight.w600 : FontWeight.w500,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (widget.leading != null) ...[
+                  Icon(widget.leading, size: 15, color: color),
+                  const SizedBox(width: 5),
+                ],
+                Text(
+                  widget.label,
+                  style: (widget.mono ? T.numSm : T.ui12).copyWith(
+                    fontSize: widget.fontSize,
+                    color: color,
+                    fontWeight: activeNow ? FontWeight.w600 : FontWeight.w500,
+                    height: 1.1,
+                  ),
                 ),
-              ),
+                if (widget.trailing != null) ...[
+                  const SizedBox(width: 3),
+                  Icon(widget.trailing, size: 15, color: color),
+                ],
+              ],
             ),
           ),
         ),
       ),
     );
+    return widget.tooltip == null
+        ? child
+        : Tooltip(message: widget.tooltip!, child: child);
   }
 }
 
@@ -151,6 +215,7 @@ class ViewerFilledButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final accent = viewerActiveAccent(c);
     return FilledButton(
       style: FilledButton.styleFrom(
         backgroundColor: c.solid,
@@ -162,6 +227,12 @@ class ViewerFilledButton extends StatelessWidget {
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
         textStyle: T.ui13.copyWith(fontWeight: FontWeight.w600),
+      ).copyWith(
+        side: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.focused)
+              ? BorderSide(color: accent, width: 2)
+              : BorderSide.none,
+        ),
       ),
       onPressed: onTap,
       child: Row(
@@ -211,6 +282,7 @@ class ViewerOutlinedButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = danger ? viewerDangerText(c) : c.text;
+    final accent = viewerActiveAccent(c);
     return OutlinedButton(
       style: OutlinedButton.styleFrom(
         foregroundColor: color,
@@ -221,6 +293,12 @@ class ViewerOutlinedButton extends StatelessWidget {
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
         textStyle: T.ui12.copyWith(fontWeight: FontWeight.w600),
+      ).copyWith(
+        side: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.focused)
+              ? BorderSide(color: accent, width: 2)
+              : BorderSide(color: c.chromeLine),
+        ),
       ),
       onPressed: onTap,
       child: Row(

@@ -4,135 +4,144 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
-import 'models.dart';
+enum BottomBarMode { pinned, auto }
 
-class RecentImage {
-  const RecentImage({
-    required this.path,
-    required this.title,
-    required this.width,
-    required this.height,
-    required this.source,
-    required this.updatedAt,
-  });
+enum TransparentBackdrop { checker, white, black }
 
-  final String path;
-  final String title;
-  final int width;
-  final int height;
-  final ViewerSourceFormat source;
-  final DateTime updatedAt;
-
-  Map<String, Object?> toJson() => <String, Object?>{
-    'path': path,
-    'title': title,
-    'width': width,
-    'height': height,
-    'source': source.name,
-    'updatedAt': updatedAt.toIso8601String(),
-  };
-
-  factory RecentImage.fromJson(Map<Object?, Object?> json) => RecentImage(
-    path: json['path'] as String? ?? '',
-    title: json['title'] as String? ?? '',
-    width: (json['width'] as num?)?.toInt() ?? 0,
-    height: (json['height'] as num?)?.toInt() ?? 0,
-    source: ViewerSourceFormat.parse(json['source'] as String?),
-    updatedAt:
-        DateTime.tryParse(json['updatedAt'] as String? ?? '') ??
-        DateTime.fromMillisecondsSinceEpoch(0),
-  );
-}
-
-class ViewerStoredState {
-  const ViewerStoredState({
+class ViewerPreferences {
+  const ViewerPreferences({
     this.dark = false,
-    this.recents = const <RecentImage>[],
+    this.bottomBarMode = BottomBarMode.pinned,
+    this.backdrop = TransparentBackdrop.checker,
   });
 
   final bool dark;
-  final List<RecentImage> recents;
+  final BottomBarMode bottomBarMode;
+  final TransparentBackdrop backdrop;
+
+  ViewerPreferences copyWith({
+    bool? dark,
+    BottomBarMode? bottomBarMode,
+    TransparentBackdrop? backdrop,
+  }) => ViewerPreferences(
+    dark: dark ?? this.dark,
+    bottomBarMode: bottomBarMode ?? this.bottomBarMode,
+    backdrop: backdrop ?? this.backdrop,
+  );
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'version': 1,
+    'dark': dark,
+    'bottomBar': bottomBarMode.name,
+    'backdrop': backdrop.name,
+  };
+
+  static T _choice<T extends Enum>(Object? value, List<T> options, T fallback) {
+    for (final option in options) {
+      if (option.name == value) return option;
+    }
+    return fallback;
+  }
+
+  factory ViewerPreferences.fromJson(Map<Object?, Object?> json) =>
+      ViewerPreferences(
+        dark: json['dark'] == true,
+        bottomBarMode: _choice(
+          json['bottomBar'],
+          BottomBarMode.values,
+          BottomBarMode.pinned,
+        ),
+        backdrop: _choice(
+          json['backdrop'],
+          TransparentBackdrop.values,
+          TransparentBackdrop.checker,
+        ),
+      );
 }
 
-abstract interface class ViewerStore {
-  Future<ViewerStoredState> load();
+abstract interface class ViewerPreferencesStore {
+  ViewerPreferences loadSync();
 
-  Future<void> save(ViewerStoredState state);
+  Future<void> save(ViewerPreferences preferences);
 }
 
-class MemoryViewerStore implements ViewerStore {
-  MemoryViewerStore({ViewerStoredState initial = const ViewerStoredState()})
+class MemoryPreferencesStore implements ViewerPreferencesStore {
+  MemoryPreferencesStore({ViewerPreferences initial = const ViewerPreferences()})
     : value = initial;
 
-  ViewerStoredState value;
+  ViewerPreferences value;
 
   @override
-  Future<ViewerStoredState> load() async => value;
+  ViewerPreferences loadSync() => value;
 
   @override
-  Future<void> save(ViewerStoredState state) async {
-    value = state;
+  Future<void> save(ViewerPreferences preferences) async {
+    value = preferences;
   }
 }
 
-/// `%APPDATA%\LumaLeaf\Viewer\state.json` on Windows. Keeping the Viewer in
-/// its own folder avoids sharing recents with LumaLeaf Reader.
-class FileViewerStore implements ViewerStore {
-  FileViewerStore(this.file);
+/// Preferences live in `%APPDATA%\LumaLeaf\Viewer\preferences.json`.
+///
+/// Viewer 0.1 stored appearance and recent paths together in `state.json`.
+/// The redesign reads only the old `dark` value as a first-run fallback and
+/// deliberately never writes, truncates or deletes that legacy file. Old
+/// recent paths therefore remain untouched on the user's disk but are never
+/// read into the new browsing model.
+class FilePreferencesStore implements ViewerPreferencesStore {
+  FilePreferencesStore(this.file, {File? legacyFile})
+    : legacyFile = legacyFile ?? File(p.join(file.parent.path, 'state.json'));
 
-  factory FileViewerStore.forCurrentProfile() {
+  factory FilePreferencesStore.forCurrentProfile() {
     final env = Platform.environment;
     final base = Platform.isWindows
         ? (env['APPDATA'] ?? env['LOCALAPPDATA'] ?? Directory.current.path)
         : (env['HOME'] ?? Directory.current.path);
-    return FileViewerStore(
-      File(
-        p.joinAll(<String>[
-          base,
-          if (Platform.isWindows) 'LumaLeaf',
-          if (Platform.isWindows) 'Viewer',
-          'state.json',
-        ]),
-      ),
-    );
+    final directory = p.joinAll(<String>[
+      base,
+      if (Platform.isWindows) 'LumaLeaf',
+      if (Platform.isWindows) 'Viewer',
+    ]);
+    return FilePreferencesStore(File(p.join(directory, 'preferences.json')));
   }
 
   final File file;
+  final File legacyFile;
   Future<void> _pending = Future<void>.value();
   int _revision = 0;
 
+  bool get hasLegacyFile => legacyFile.existsSync();
+
   @override
-  Future<ViewerStoredState> load() async {
+  ViewerPreferences loadSync() {
     try {
-      if (!await file.exists()) return const ViewerStoredState();
-      final decoded = jsonDecode(await file.readAsString());
-      if (decoded is! Map) return const ViewerStoredState();
-      final rawRecents = decoded['recents'];
-      final recents = <RecentImage>[
-        if (rawRecents is List)
-          for (final raw in rawRecents)
-            if (raw is Map)
-              RecentImage.fromJson(raw.cast<Object?, Object?>()),
-      ].where((entry) => entry.path.trim().isNotEmpty).toList(growable: false);
-      return ViewerStoredState(
-        dark: decoded['dark'] == true,
-        recents: recents,
-      );
-    } on FileSystemException {
-      return const ViewerStoredState();
-    } on FormatException {
-      return const ViewerStoredState();
+      if (file.existsSync()) {
+        final decoded = jsonDecode(file.readAsStringSync());
+        if (decoded is Map) {
+          return ViewerPreferences.fromJson(decoded.cast<Object?, Object?>());
+        }
+      }
+    } catch (_) {
+      // A corrupt or unreadable preferences file falls through to defaults.
     }
+    try {
+      // Compatibility only: preserve the old file byte-for-byte; read its
+      // theme if the new preferences file does not exist yet.
+      if (!file.existsSync() && legacyFile.existsSync()) {
+        final decoded = jsonDecode(legacyFile.readAsStringSync());
+        if (decoded is Map && decoded['dark'] == true) {
+          return const ViewerPreferences(dark: true);
+        }
+      }
+    } catch (_) {
+      // Legacy recent history is not required to start the viewer.
+    }
+    return const ViewerPreferences();
   }
 
   @override
-  Future<void> save(ViewerStoredState state) {
+  Future<void> save(ViewerPreferences preferences) {
     final revision = ++_revision;
-    final snapshot = jsonEncode(<String, Object?>{
-      'version': 1,
-      'dark': state.dark,
-      'recents': [for (final entry in state.recents) entry.toJson()],
-    });
+    final snapshot = jsonEncode(preferences.toJson());
     _pending = _pending.then((_) async {
       if (revision != _revision) return;
       try {
@@ -141,7 +150,7 @@ class FileViewerStore implements ViewerStore {
         await temp.writeAsString(snapshot, flush: true);
         await temp.rename(file.path);
       } on FileSystemException {
-        // A read-only profile must still allow local viewing and exporting.
+        // A read-only profile must still allow local viewing.
       }
     });
     return _pending;

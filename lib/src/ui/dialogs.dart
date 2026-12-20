@@ -2,32 +2,36 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lumaleaf_design/lumaleaf_design.dart';
 
+import '../browser/image_cache.dart';
 import '../models.dart';
-import '../state/viewer_tab.dart';
+import '../persistence.dart';
 import 'viewer_theme.dart';
 import 'viewer_widgets.dart';
 
 typedef ScaleRatio = ({int numerator, int denominator});
 
-enum CloseDirtyResult { cancel, discard, export }
-
 InputDecoration viewerInputDecoration(InkColors c, {String? hint}) {
-  OutlineInputBorder border(Color color, [double width = 1]) =>
-      OutlineInputBorder(
-        borderRadius: BorderRadius.circular(6),
-        borderSide: BorderSide(color: color, width: width),
-      );
-  return InputDecoration(
+  InputDecoration border(Color color, [double width = 1]) => InputDecoration(
     isDense: true,
     filled: true,
     fillColor: c.chrome,
     hintText: hint,
     hintStyle: T.ui12.copyWith(color: c.textTertiary),
     contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
-    enabledBorder: border(c.chromeLine),
-    focusedBorder: border(c.accent, 1.5),
-    border: border(c.chromeLine),
+    enabledBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(6),
+      borderSide: BorderSide(color: color),
+    ),
+    focusedBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(6),
+      borderSide: BorderSide(color: viewerActiveAccent(c), width: 1.5),
+    ),
+    border: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(6),
+      borderSide: BorderSide(color: color),
+    ),
   );
+  return border(c.chromeLine);
 }
 
 Future<ViewerExportFormat?> showExportDialog(
@@ -60,10 +64,11 @@ class _ExportDialogState extends State<_ExportDialog> {
     final c = widget.c;
     final snapshot = widget.snapshot;
     final opaque = snapshot.diagnostics.opaque;
+    final accent = viewerActiveAccent(c);
     return ViewerDialogShell(
       c: c,
-      title: '导出图片',
-      width: 500,
+      title: '另存副本',
+      width: 480,
       actions: [
         ViewerOutlinedButton(
           c: c,
@@ -82,7 +87,7 @@ class _ExportDialogState extends State<_ExportDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              '当前画布 ${snapshot.width} × ${snapshot.height} px · ${opaque ? '全部像素不透明' : '包含透明或半透明像素'}',
+              '当前编辑结果 ${snapshot.width} × ${snapshot.height} px · ${opaque ? '全部像素不透明' : '包含透明或半透明像素'}',
               style: T.ui12.copyWith(color: c.textSecondary),
             ),
             const SizedBox(height: 11),
@@ -91,8 +96,7 @@ class _ExportDialogState extends State<_ExportDialog> {
                 c: c,
                 format: format,
                 selected: _format == format,
-                enabled:
-                    !(format == ViewerExportFormat.jpeg) || opaque,
+                enabled: !(format == ViewerExportFormat.jpeg) || opaque,
                 onTap: () => setState(() => _format = format),
               ),
               const SizedBox(height: 6),
@@ -111,11 +115,9 @@ class _ExportDialogState extends State<_ExportDialog> {
                   Padding(
                     padding: const EdgeInsets.only(top: 1),
                     child: Icon(
-                      _format == ViewerExportFormat.png
-                          ? Icons.verified_outlined
-                          : Icons.info_outline,
+                      Icons.info_outline,
                       size: 15,
-                      color: c.accent,
+                      color: accent,
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -153,15 +155,15 @@ class _ExportDialogState extends State<_ExportDialog> {
   static String _formatNote(ViewerExportFormat format, bool opaque) =>
       switch (format) {
         ViewerExportFormat.png =>
-          '无损 · 输出静态 8 位 RGBA PNG。保留所有像素和透明度，不写入 EXIF、ICC 等元数据。',
+          '无损 · 输出静态 8 位 RGBA PNG。保留像素和透明度，不写入 EXIF、ICC 等元数据。',
         ViewerExportFormat.jpeg =>
           opaque
-              ? '有损 · 使用引擎内置质量与色度采样，不能调整 JPEG 质量；不写入 EXIF、ICC，也不会自动旋转方向。'
-              : 'JPEG 没有透明通道。当前画布不能无损转换为 JPEG，因此此格式不可用。',
+              ? '有损 · 压缩质量由引擎固定，不能调整；不写入 EXIF、ICC，也不会自动旋转方向。'
+              : 'JPEG 没有透明通道，当前画布不能无损转换为 JPEG，因此此格式不可用。',
         ViewerExportFormat.qwir =>
-          '工程 · QWIR 文本工程内置完整像素资源，保留实例 ID、共享关系和绘制顺序，可独立重新打开。',
+          '工程 · QWIR 文本工程内含完整像素资源，保留实例 ID、共享关系和绘制顺序，可独立重新打开。',
         ViewerExportFormat.qwb =>
-          '工程 · QWB 二进制工程内含同样的完整资源，通常比 QWIR 文本工程更紧凑，可独立重新打开。',
+          '工程 · QWB 二进制工程内含同样完整的资源，通常比 QWIR 文本工程更紧凑，可独立重新打开。',
       };
 }
 
@@ -182,94 +184,100 @@ class _ExportOption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: enabled ? onTap : null,
-        borderRadius: BorderRadius.circular(7),
-        hoverColor: c.hover,
-        child: Ink(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
-          decoration: BoxDecoration(
-            color: selected && enabled ? c.accentSoft : c.surface,
-            borderRadius: BorderRadius.circular(7),
-            border: Border.all(
-              color: selected && enabled ? c.accent : c.chromeLine,
-              width: selected && enabled ? 1.3 : 1,
+    final accent = viewerActiveAccent(c);
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      selected: selected,
+      label: format.label,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: ValueKey<String>('export-${format.name}'),
+          onTap: enabled ? onTap : null,
+          borderRadius: BorderRadius.circular(6),
+          hoverColor: c.hover,
+          focusColor: Colors.transparent,
+          child: Ink(
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+            decoration: BoxDecoration(
+              color: selected && enabled ? c.accentSoft : c.chrome,
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(
+                color: selected && enabled
+                    ? accent
+                    : c.chromeLine.withValues(alpha: enabled ? 1 : 0.45),
+              ),
             ),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 1),
-                child: Icon(
+            child: Row(
+              children: [
+                Icon(
                   selected && enabled
                       ? Icons.radio_button_checked
-                      : Icons.radio_button_off,
+                      : Icons.radio_button_unchecked,
                   size: 17,
                   color: !enabled
-                      ? c.textTertiary.withValues(alpha: 0.45)
+                      ? c.textTertiary.withValues(alpha: 0.5)
                       : selected
-                      ? c.accent
-                      : c.textTertiary,
+                      ? accent
+                      : c.textSecondary,
                 ),
-              ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Text(
-                          _title(format),
-                          style: T.ui13.copyWith(
-                            color: enabled ? c.text : c.textTertiary,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(width: 7),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: c.chrome,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(
-                            format.extension.toUpperCase(),
-                            style: T.numSm.copyWith(
-                              fontSize: 9,
-                              color: c.textSecondary,
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text(
+                            format.label,
+                            style: T.ui12.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: enabled
+                                  ? c.text
+                                  : c.textTertiary.withValues(alpha: 0.65),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      format.description,
-                      style: T.ui11.copyWith(
-                        color: enabled ? c.textSecondary : c.textTertiary,
-                        height: 1.4,
+                          const SizedBox(width: 7),
+                          Text(
+                            '.${format.extension}',
+                            style: T.numSm.copyWith(
+                              fontSize: 10.5,
+                              color: c.textTertiary,
+                            ),
+                          ),
+                          if (format == ViewerExportFormat.jpeg &&
+                              !enabled) ...[
+                            const SizedBox(width: 8),
+                            Text(
+                              '含透明度，不可用',
+                              style: T.ui11.copyWith(
+                                fontSize: 10.5,
+                                color: c.textTertiary,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 2),
+                      Text(
+                        format.description,
+                        style: T.ui11.copyWith(
+                          fontSize: 11,
+                          color: c.textSecondary,
+                          height: 1.35,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
     );
   }
-
-  static String _title(ViewerExportFormat format) => switch (format) {
-    ViewerExportFormat.png => 'PNG · 无损画布',
-    ViewerExportFormat.jpeg => 'JPEG · 有损压缩',
-    ViewerExportFormat.qwir => 'QWIR · 文本工程',
-    ViewerExportFormat.qwb => 'QWB · 二进制工程',
-  };
 }
 
 Future<ScaleRatio?> showScaleDialog(
@@ -362,6 +370,7 @@ class _ScaleDialogState extends State<_ScaleDialog> {
     final c = widget.c;
     final snapshot = widget.snapshot;
     final valid = _problem == null;
+    final accent = viewerActiveAccent(c);
     return ViewerDialogShell(
       c: c,
       title: '调整像素尺寸',
@@ -383,8 +392,8 @@ class _ScaleDialogState extends State<_ScaleDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              '当前画布 ${snapshot.width} × ${snapshot.height} px。选择输出比例后，引擎按精确有理数做最近邻重采样。',
-              style: T.ui12.copyWith(color: c.textSecondary, height: 1.55),
+              '当前 ${snapshot.width} × ${snapshot.height} px。缩放通过引擎的有理数最近邻重采样完成，是实际编辑，可撤销。',
+              style: T.ui12.copyWith(color: c.textSecondary, height: 1.5),
             ),
             const SizedBox(height: 13),
             Wrap(
@@ -395,107 +404,55 @@ class _ScaleDialogState extends State<_ScaleDialog> {
                   _PresetChip(
                     c: c,
                     label: '$preset%',
-                    selected: _percent == preset,
+                    selected: _percent == preset && _problem == null,
                     onTap: () => _choosePreset(preset),
                   ),
               ],
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 13),
             Row(
               children: [
-                Text(
-                  '自定义比例',
-                  style: T.ui12.copyWith(
-                    color: c.text,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(width: 12),
                 SizedBox(
-                  width: 92,
+                  width: 112,
                   child: TextField(
+                    key: const ValueKey<String>('scale-percent-input'),
                     controller: _controller,
                     keyboardType: TextInputType.number,
-                    textAlign: TextAlign.right,
-                    inputFormatters: [
+                    inputFormatters: <TextInputFormatter>[
                       FilteringTextInputFormatter.digitsOnly,
                       LengthLimitingTextInputFormatter(4),
                     ],
-                    style: T.num.copyWith(
-                      fontSize: 13,
-                      color: c.text,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    decoration: viewerInputDecoration(c).copyWith(
-                      suffixText: '%',
-                      suffixStyle: T.ui12.copyWith(color: c.textSecondary),
-                    ),
+                    style: T.numSm.copyWith(color: c.text, fontSize: 13),
+                    decoration: viewerInputDecoration(c),
                     onSubmitted: (_) {
                       if (valid) _apply();
                     },
                   ),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    '整数百分比',
-                    style: T.ui11.copyWith(color: c.textTertiary),
+                const SizedBox(width: 7),
+                Text('%', style: T.ui12.copyWith(color: c.textSecondary)),
+                const SizedBox(width: 18),
+                Icon(Icons.arrow_forward, size: 15, color: c.textTertiary),
+                const SizedBox(width: 12),
+                Text(
+                  valid || _targetWidth > 0
+                      ? '$_targetWidth × $_targetHeight px'
+                      : '— × — px',
+                  style: T.numSm.copyWith(
+                    fontSize: 13,
+                    color: valid ? c.text : c.textTertiary,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: c.chrome,
-                borderRadius: BorderRadius.circular(7),
-                border: Border.all(
-                  color: valid ? c.chromeLine : viewerDangerText(c).withValues(alpha: 0.45),
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '输出尺寸',
-                    style: T.ui11.copyWith(color: c.textTertiary),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    valid
-                        ? '$_targetWidth × $_targetHeight px'
-                        : (_percent == null ? '—' : '不可用'),
-                    style: T.num.copyWith(
-                      fontSize: 16,
-                      color: valid ? c.accent : c.textTertiary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  if (valid) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      '约 ${(_targetWidth * _targetHeight / 1000000).toStringAsFixed(2)} 百万像素 · 最近邻采样',
-                      style: T.ui11.copyWith(color: c.textSecondary),
-                    ),
-                  ],
-                  if (!valid && _problem != null) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      _problem!,
-                      style: T.ui11.copyWith(
-                        color: viewerDangerText(c),
-                        height: 1.45,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(height: 11),
+            const SizedBox(height: 9),
             Text(
-              '缩小会丢弃细节，放大不会创造细节；此操作不会进行抗锯齿或双线性插值。应用后在导出前仍可撤销。',
-              style: T.ui11.copyWith(color: c.textTertiary, height: 1.5),
+              _problem ?? '宽高按整数像素计算；长期保存或继续编辑时请选择一个副本名称。',
+              style: T.ui11.copyWith(
+                color: _problem == null ? c.textTertiary : accent,
+                height: 1.45,
+              ),
             ),
           ],
         ),
@@ -519,6 +476,7 @@ class _PresetChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final accent = viewerActiveAccent(c);
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -526,20 +484,181 @@ class _PresetChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(5),
         hoverColor: c.hover,
         child: Ink(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+          height: 28,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
             color: selected ? c.accentSoft : c.chrome,
             borderRadius: BorderRadius.circular(5),
-            border: Border.all(color: selected ? c.accent : c.chromeLine),
+            border: Border.all(color: selected ? accent : c.chromeLine),
           ),
-          child: Text(
-            label,
-            style: T.numSm.copyWith(
-              color: selected ? c.accent : c.textSecondary,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-            ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: T.numSm.copyWith(
+                  fontSize: 11.5,
+                  color: selected ? c.text : c.textSecondary,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                ),
+              ),
+            ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+Future<double?> showCustomZoomDialog(
+  BuildContext context, {
+  required InkColors c,
+  required double currentZoom,
+}) {
+  return showDialog<double>(
+    context: context,
+    barrierColor: const Color(0x660B0D10),
+    builder: (_) => _CustomZoomDialog(c: c, currentZoom: currentZoom),
+  );
+}
+
+class _CustomZoomDialog extends StatefulWidget {
+  const _CustomZoomDialog({required this.c, required this.currentZoom});
+
+  final InkColors c;
+  final double currentZoom;
+
+  @override
+  State<_CustomZoomDialog> createState() => _CustomZoomDialogState();
+}
+
+class _CustomZoomDialogState extends State<_CustomZoomDialog> {
+  late final TextEditingController _controller = TextEditingController(
+    text: _initial,
+  );
+  String? _problem;
+
+  String get _initial {
+    final value = widget.currentZoom * 100;
+    return value == value.roundToDouble()
+        ? value.round().toString()
+        : value.toStringAsFixed(1);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_validate);
+  }
+
+  @override
+  void dispose() {
+    _controller.removeListener(_validate);
+    _controller.dispose();
+    super.dispose();
+  }
+
+  double? get _parsed {
+    final value = double.tryParse(_controller.text.trim());
+    if (value == null || !value.isFinite) return null;
+    return value / 100;
+  }
+
+  void _validate() {
+    final parsed = _parsed;
+    setState(() {
+      if (parsed == null) {
+        _problem = '请输入 2–3200 之间的百分比，例如 125 或 62.5。';
+      } else if (parsed < 0.02 || parsed > 32.0) {
+        _problem = '缩放范围是 2%–3200%。';
+      } else {
+        _problem = null;
+      }
+    });
+  }
+
+  void _apply() {
+    final parsed = _parsed;
+    if (parsed == null || _problem != null) return;
+    Navigator.of(context).pop(parsed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.c;
+    final parsed = _parsed;
+    return ViewerDialogShell(
+      c: c,
+      title: '自定义缩放比例',
+      width: 400,
+      actions: [
+        ViewerOutlinedButton(
+          c: c,
+          label: '取消',
+          onTap: () => Navigator.of(context).pop(),
+        ),
+        ViewerFilledButton(
+          c: c,
+          label: '应用比例',
+          onTap: _problem == null ? _apply : null,
+        ),
+      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '输入百分比后回车应用。100% 表示一个源图像像素精确对应一个物理显示像素，不受系统缩放比例影响。',
+            style: T.ui12.copyWith(color: c.textSecondary, height: 1.5),
+          ),
+          const SizedBox(height: 13),
+          Row(
+            children: [
+              SizedBox(
+                width: 132,
+                child: TextField(
+                  key: const ValueKey<String>('custom-zoom-input'),
+                  controller: _controller,
+                  autofocus: true,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  inputFormatters: <TextInputFormatter>[
+                    FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                    LengthLimitingTextInputFormatter(8),
+                  ],
+                  style: T.numSm.copyWith(color: c.text, fontSize: 13.5),
+                  decoration: viewerInputDecoration(c),
+                  onSubmitted: (_) {
+                    if (_problem == null) _apply();
+                  },
+                ),
+              ),
+              const SizedBox(width: 7),
+              Text('%', style: T.ui12.copyWith(color: c.text)),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  parsed == null
+                      ? '—'
+                      : '${(parsed * 100).toStringAsFixed(2)}%',
+                  textAlign: TextAlign.end,
+                  style: T.numSm.copyWith(
+                    color: c.textSecondary,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _problem ?? '可输入小数；应用后会围绕画布中心缩放并保留当前视图位置。',
+            style: T.ui11.copyWith(
+              color: _problem == null
+                  ? c.textTertiary
+                  : viewerWarningText(c),
+              height: 1.45,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -552,7 +671,7 @@ Future<void> showShortcutsDialog(BuildContext context, {required InkColors c}) {
     builder: (_) => ViewerDialogShell(
       c: c,
       title: '键盘快捷键',
-      width: 480,
+      width: 520,
       actions: [
         ViewerFilledButton(
           c: c,
@@ -566,43 +685,49 @@ Future<void> showShortcutsDialog(BuildContext context, {required InkColors c}) {
           children: [
             _ShortcutGroup(
               c: c,
-              title: '打开与标签',
+              title: '文件 · 浏览 · 外观',
               rows: const [
                 ('打开图片', ['Ctrl', 'O']),
-                ('关闭当前标签', ['Ctrl', 'W']),
-                ('恢复刚关闭的标签', ['Ctrl', 'Shift', 'T']),
-                ('下一个标签', ['Ctrl', 'Tab']),
-                ('上一个标签', ['Ctrl', 'Shift', 'Tab']),
+                ('关闭当前浏览组', ['Ctrl', 'W']),
+                ('上一张 / 下一张', ['←', '→']),
+                ('首张 / 末张', ['Home', 'End']),
+                ('缩略图条', ['T']),
+                ('临时顺时针旋转 90°（仅查看）', ['R']),
+                ('固定底栏 / 自动隐藏底栏', ['A']),
+                ('浅色 / 深色外观', ['L']),
+                ('透明背景：棋盘格 / 白 / 黑', ['B']),
+                ('专注模式', ['F11']),
+                ('逐层返回：先收浮层，再退出专注/编辑，查看时回到适应', ['Esc']),
+                ('快捷键帮助', ['F1']),
               ],
             ),
             _ShortcutGroup(
               c: c,
-              title: '查看',
+              title: '缩放 · 平移 · 指针',
               rows: const [
                 ('适应窗口', ['Ctrl', '0']),
-                ('实际像素 100%', ['Ctrl', '1']),
-                ('放大', ['Ctrl', '+']),
-                ('缩小', ['Ctrl', '-']),
+                ('实际像素 100%（一源像素 = 一物理像素）', ['Ctrl', '1']),
+                ('放大 / 缩小', ['Ctrl', '+ / -']),
                 ('围绕指针缩放', ['滚轮']),
-                ('平移画布', ['空格', '拖动']),
-                ('平移画布', ['鼠标中键', '拖动']),
-                ('抓手工具开关', ['H']),
-                ('查看或返回原图', ['O']),
-                ('专注查看 / 退出', ['F11']),
-                ('取消裁剪 / 退出专注', ['Esc']),
+                ('左键直接拖动平移（放大后）', ['左键', '拖动']),
+                ('备用平移', ['Space', '拖动 / 中键']),
+                ('在适应 / 实际像素间切换，围绕指针', ['双击']),
+                ('图片边缘翻页', ['左/右热区', '鼠标侧键']),
               ],
             ),
             _ShortcutGroup(
               c: c,
-              title: '编辑与导出',
+              title: '仅编辑模式内',
               rows: const [
+                ('进入编辑（普通查看不显示编辑工具）', ['E']),
+                ('退出编辑 / 取消裁剪', ['Esc']),
+                ('裁剪：进入 / 应用 / 取消', ['C', 'Enter', 'Esc']),
                 ('撤销上一步', ['Ctrl', 'Z']),
-                ('导出为…', ['Ctrl', 'S']),
-                ('打开快捷键帮助', ['F1']),
+                ('另存副本…（不覆盖原件）', ['Ctrl', 'S']),
               ],
             ),
             Text(
-              '在输入框内输入时，单键快捷键不会触发。编辑不会自动写回源文件。',
+              '单键快捷键在文本输入、菜单、对话框和滑块正在操作时不会触发；滑块聚焦时方向键用于细调缩放。按住 Space 拖动可从画布获得焦点时使用。',
               style: T.ui11.copyWith(color: c.textTertiary, height: 1.5),
             ),
           ],
@@ -681,18 +806,17 @@ class _ShortcutGroup extends StatelessWidget {
 
 Future<void> showSettingsDialog(
   BuildContext context, {
-  required InkColors c,
-  required bool dark,
-  required ValueChanged<bool> onDarkChanged,
+  required ViewerPreferences preferences,
   required ViewerEngineInfo? engine,
   required String storePath,
+  required ValueChanged<ViewerPreferences> onChanged,
 }) {
   return showDialog<void>(
     context: context,
     barrierColor: const Color(0x660B0D10),
     builder: (_) => _SettingsDialog(
-      initialDark: dark,
-      onDarkChanged: onDarkChanged,
+      initial: preferences,
+      onChanged: onChanged,
       engine: engine,
       storePath: storePath,
     ),
@@ -701,14 +825,14 @@ Future<void> showSettingsDialog(
 
 class _SettingsDialog extends StatefulWidget {
   const _SettingsDialog({
-    required this.initialDark,
-    required this.onDarkChanged,
+    required this.initial,
+    required this.onChanged,
     required this.engine,
     required this.storePath,
   });
 
-  final bool initialDark;
-  final ValueChanged<bool> onDarkChanged;
+  final ViewerPreferences initial;
+  final ValueChanged<ViewerPreferences> onChanged;
   final ViewerEngineInfo? engine;
   final String storePath;
 
@@ -717,22 +841,21 @@ class _SettingsDialog extends StatefulWidget {
 }
 
 class _SettingsDialogState extends State<_SettingsDialog> {
-  late bool _dark = widget.initialDark;
+  late ViewerPreferences _prefs = widget.initial;
 
-  void _setDark(bool value) {
-    if (_dark == value) return;
-    setState(() => _dark = value);
-    widget.onDarkChanged(value);
+  void _update(ViewerPreferences value) {
+    setState(() => _prefs = value);
+    widget.onChanged(value);
   }
 
   @override
   Widget build(BuildContext context) {
-    final c = viewerColors(_dark);
+    final c = viewerColors(_prefs.dark);
     final engine = widget.engine;
     return ViewerDialogShell(
       c: c,
-      title: '设置',
-      width: 470,
+      title: '偏好设置',
+      width: 500,
       actions: [
         ViewerFilledButton(
           c: c,
@@ -748,25 +871,87 @@ class _SettingsDialogState extends State<_SettingsDialog> {
             Row(
               children: [
                 Expanded(
-                  child: _ThemeChoice(
+                  child: _ChoiceTile(
                     c: c,
                     icon: Icons.light_mode_outlined,
                     label: '浅色',
-                    selected: !_dark,
-                    onTap: () => _setDark(false),
+                    selected: !_prefs.dark,
+                    onTap: () => _update(_prefs.copyWith(dark: false)),
                   ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: _ThemeChoice(
+                  child: _ChoiceTile(
                     c: c,
                     icon: Icons.dark_mode_outlined,
                     label: '深色',
-                    selected: _dark,
-                    onTap: () => _setDark(true),
+                    selected: _prefs.dark,
+                    onTap: () => _update(_prefs.copyWith(dark: true)),
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 15),
+            _settingsLabel(c, '底栏行为'),
+            Row(
+              children: [
+                Expanded(
+                  child: _ChoiceTile(
+                    c: c,
+                    icon: Icons.vertical_align_bottom,
+                    label: '固定显示',
+                    selected: _prefs.bottomBarMode == BottomBarMode.pinned,
+                    onTap: () => _update(
+                      _prefs.copyWith(bottomBarMode: BottomBarMode.pinned),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _ChoiceTile(
+                    c: c,
+                    icon: Icons.horizontal_rule,
+                    label: '自动隐藏',
+                    selected: _prefs.bottomBarMode == BottomBarMode.auto,
+                    onTap: () => _update(
+                      _prefs.copyWith(bottomBarMode: BottomBarMode.auto),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 15),
+            _settingsLabel(c, '透明图片的默认背景'),
+            Row(
+              children: [
+                for (final option in TransparentBackdrop.values) ...[
+                  if (option != TransparentBackdrop.values.first)
+                    const SizedBox(width: 7),
+                  Expanded(
+                    child: _ChoiceTile(
+                      c: c,
+                      icon: switch (option) {
+                        TransparentBackdrop.checker => Icons.grid_on,
+                        TransparentBackdrop.white => Icons.crop_square,
+                        TransparentBackdrop.black =>
+                          Icons.check_box_outline_blank,
+                      },
+                      label: switch (option) {
+                        TransparentBackdrop.checker => '棋盘格',
+                        TransparentBackdrop.white => '白色',
+                        TransparentBackdrop.black => '黑色',
+                      },
+                      selected: _prefs.backdrop == option,
+                      onTap: () => _update(_prefs.copyWith(backdrop: option)),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 7),
+            Text(
+              '只影响显示，不增减图片本身的像素或透明度。不透明图片不会绘制棋盘格或底色。',
+              style: T.ui11.copyWith(color: c.textTertiary, height: 1.45),
             ),
             const SizedBox(height: 15),
             _settingsLabel(c, '图片引擎'),
@@ -782,7 +967,7 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                 children: [
                   Row(
                     children: [
-                      Icon(Icons.memory, size: 15, color: c.accent),
+                      Icon(Icons.memory, size: 15, color: viewerActiveAccent(c)),
                       const SizedBox(width: 7),
                       Expanded(
                         child: Text(
@@ -803,8 +988,8 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                   const SizedBox(height: 6),
                   Text(
                     engine == null
-                        ? '打开一张图片后，这里会显示已加载的引擎版本、ABI 与库校验值。'
-                        : '本地 C11 共享库，离线完成解码、变换与导出。SHA-256 ${engine.sha256.substring(0, engine.sha256.length.clamp(0, 16))}…',
+                        ? '打开图片后这里显示本地引擎版本、ABI 与库校验值。'
+                        : '本地 Windows x64 共享库，离线解码、显示和导出。SHA-256 ${engine.sha256.substring(0, engine.sha256.length.clamp(0, 16))}…',
                     style: T.ui11.copyWith(color: c.textSecondary, height: 1.5),
                   ),
                 ],
@@ -813,7 +998,7 @@ class _SettingsDialogState extends State<_SettingsDialog> {
             const SizedBox(height: 15),
             _settingsLabel(c, '本地数据与网络'),
             Text(
-              'Viewer 不需要账户，也不会发起网络请求。最近记录与外观偏好保存在本机：',
+              'Viewer 不需要账户，也不会发起网络请求。偏好只写入本机 preferences.json（外观、底栏模式、透明背景）。',
               style: T.ui12.copyWith(color: c.textSecondary, height: 1.5),
             ),
             const SizedBox(height: 6),
@@ -827,7 +1012,7 @@ class _SettingsDialogState extends State<_SettingsDialog> {
             ),
             const SizedBox(height: 7),
             Text(
-              '图片只在本机解码。关闭标签不会修改源文件；导出需要你选择新的保存位置。',
+              '旧版 state.json 若存在会原样保留，不再用于显示或新增浏览记录；Viewer 不会删除它。',
               style: T.ui11.copyWith(color: c.textTertiary, height: 1.5),
             ),
             const SizedBox(height: 13),
@@ -860,8 +1045,8 @@ class _SettingsDialogState extends State<_SettingsDialog> {
   );
 }
 
-class _ThemeChoice extends StatelessWidget {
-  const _ThemeChoice({
+class _ChoiceTile extends StatelessWidget {
+  const _ChoiceTile({
     required this.c,
     required this.icon,
     required this.label,
@@ -877,37 +1062,42 @@ class _ThemeChoice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final accent = viewerActiveAccent(c);
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(6),
         hoverColor: c.hover,
+        focusColor: Colors.transparent,
         child: Ink(
           height: 38,
-          padding: const EdgeInsets.symmetric(horizontal: 11),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
             color: selected ? c.accentSoft : c.chrome,
             borderRadius: BorderRadius.circular(6),
-            border: Border.all(color: selected ? c.accent : c.chromeLine),
+            border: Border.all(color: selected ? accent : c.chromeLine),
           ),
           child: Row(
             children: [
               Icon(
                 icon,
                 size: 16,
-                color: selected ? c.accent : c.textSecondary,
+                color: selected ? accent : c.textSecondary,
               ),
-              const SizedBox(width: 8),
-              Text(
-                label,
-                style: T.ui12.copyWith(
-                  color: selected ? c.accent : c.textSecondary,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: T.ui12.copyWith(
+                    color: selected ? c.text : c.textSecondary,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  ),
                 ),
               ),
-              const Spacer(),
-              if (selected) Icon(Icons.check, size: 15, color: c.accent),
+              if (selected) Icon(Icons.check, size: 14, color: accent),
             ],
           ),
         ),
@@ -919,26 +1109,33 @@ class _ThemeChoice extends StatelessWidget {
 Future<void> showImagePropertiesDialog(
   BuildContext context, {
   required InkColors c,
-  required ViewerTab tab,
+  required String path,
+  required BrowserImageRecord image,
+  required ViewerEngineInfo engine,
 }) {
-  final opened = tab.opened;
-  final snapshot = tab.opened?.frame.snapshot;
-  if (opened == null || snapshot == null) {
-    return Future<void>.value();
-  }
-  final diagnostics = snapshot.diagnostics;
-  final engine = opened.engine;
+  final diagnostics = image.snapshot.diagnostics;
+  final exif = diagnostics.exifOrientationPresent &&
+      diagnostics.exifOrientation > 1 &&
+      diagnostics.exifOrientation <= 8;
+  String label(ViewerSourceFormat source) => switch (source) {
+    ViewerSourceFormat.png => 'PNG',
+    ViewerSourceFormat.jpeg => 'JPEG',
+    ViewerSourceFormat.qwir => 'QWIR 工程',
+    ViewerSourceFormat.qwb => 'QWB 工程',
+    ViewerSourceFormat.rgba => 'RGBA',
+    ViewerSourceFormat.unknown => '未知',
+  };
   return showDialog<void>(
     context: context,
     barrierColor: const Color(0x660B0D10),
     builder: (_) => ViewerDialogShell(
       c: c,
-      title: '图片属性与诊断',
-      width: 510,
+      title: '图片信息与引擎',
+      width: 520,
       actions: [
         ViewerFilledButton(
           c: c,
-          label: '完成',
+          label: '关闭',
           onTap: () => Navigator.of(context).pop(),
         ),
       ],
@@ -946,80 +1143,88 @@ Future<void> showImagePropertiesDialog(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _propertyRow(c, '文件', tab.title),
-            _propertyRow(c, '路径', opened.path, selectable: true),
-            _propertyRow(c, '文件大小', formatBytes(opened.fileSize)),
-            const SizedBox(height: 9),
-            _propertyLabel(c, '画布'),
-            _propertyRow(c, '当前尺寸', '${snapshot.width} × ${snapshot.height} px'),
-            _propertyRow(c, '来源格式', diagnostics.source.label),
+            _propertyRow(c, '文件', fileNameOf(path)),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 7),
+              child: SelectableText(
+                path,
+                style: T.numSm.copyWith(
+                  fontSize: 10.5,
+                  color: c.textTertiary,
+                  height: 1.4,
+                ),
+              ),
+            ),
+            _propertyRow(c, '格式', label(diagnostics.source)),
+            _propertyRow(c, '像素尺寸', '${image.width} × ${image.height} px'),
+            _propertyRow(c, '文件大小', formatBytes(image.fileSize)),
+            _propertyRow(c, '解码占用（估计）', formatBytes(image.estimatedBytes)),
             _propertyRow(
               c,
-              '透明度',
-              diagnostics.opaque ? '全部像素不透明' : '包含透明或半透明像素',
+              '透明通道',
+              image.opaque ? '全部像素不透明' : '包含透明或半透明像素',
             ),
-            _propertyRow(c, '实例数量', '${snapshot.instances.length}'),
-            if (snapshot.instances.isNotEmpty) ...[
-              const SizedBox(height: 4),
+            _propertyRow(
+              c,
+              '颜色/方向说明',
+              diagnostics.lossySource
+                  ? '有损来源；显示使用解码后的 sRGB 像素，本查看器不执行 ICC 色彩管理。'
+                  : '显示解码后的静态像素；本查看器不执行 ICC 色彩管理。',
+            ),
+            if (exif) ...[
+              const SizedBox(height: 5),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
                   color: c.chrome,
-                  borderRadius: BorderRadius.circular(5),
+                  borderRadius: BorderRadius.circular(6),
                   border: Border.all(color: c.chromeLine),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final instance in snapshot.instances)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 2),
-                        child: Text(
-                          '#${instance.order + 1}  ${instance.id} → ${instance.resource} @ (${instance.x}, ${instance.y})',
-                          style: T.numSm.copyWith(
-                            fontSize: 10.5,
-                            color: c.textSecondary,
-                            height: 1.35,
-                          ),
-                        ),
-                      ),
-                  ],
+                child: Text(
+                  '检测到 EXIF 方向标记 ${diagnostics.exifOrientation}。Quirewise Image SDK 按存储像素显示，不自动应用 EXIF 方向；按 R 可临时旋转 90°（仅查看、不写文件），或进入编辑执行实际旋转。',
+                  style: T.ui11.copyWith(color: c.textSecondary, height: 1.5),
                 ),
               ),
             ],
-            const SizedBox(height: 11),
-            _propertyLabel(c, '来源诊断'),
-            _propertyRow(
-              c,
-              '有损解码来源',
-              diagnostics.lossySource ? '是（编辑后仍保留此标记）' : '否',
-            ),
-            _propertyRow(
-              c,
-              '元数据',
-              diagnostics.metadataDiscarded ? '导入时已丢弃' : '未丢弃任何记录到的元数据',
-            ),
-            _propertyRow(
-              c,
-              'EXIF 方向',
-              diagnostics.exifOrientationPresent
-                  ? '记录为 ${diagnostics.exifOrientation}，未自动应用'
-                  : '未记录或无需旋转',
-            ),
-            const SizedBox(height: 11),
-            _propertyLabel(c, '图片引擎'),
-            _propertyRow(
-              c,
-              'Quirewise Image SDK',
-              '${engine.version} · ABI ${engine.abi}',
-            ),
-            _propertyRow(c, '能力数量', '${engine.capabilities.length} 项'),
-            _propertyRow(c, '库路径', engine.libraryPath, selectable: true),
-            _propertyRow(c, 'SHA-256', engine.sha256, selectable: true),
-            const SizedBox(height: 6),
+            if (diagnostics.metadataDiscarded || !exif) ...[
+              const SizedBox(height: 5),
+              Text(
+                diagnostics.metadataDiscarded
+                    ? '源包含的附加元数据不会保留到另存副本。'
+                    : '另存副本只写入所选格式的像素/工程数据，不写入 EXIF、ICC 等元数据。',
+                style: T.ui11.copyWith(color: c.textTertiary, height: 1.45),
+              ),
+            ],
+            const SizedBox(height: 12),
             Text(
-              '诊断描述的是当前画布。JPEG 方向仅报告、不自动应用；保存为工程的来源在重新打开后会显示为工程格式。',
-              style: T.ui11.copyWith(color: c.textTertiary, height: 1.5),
+              'Quirewise Image SDK ${engine.version} · ABI ${engine.abi}',
+              style: T.ui12.copyWith(
+                color: c.text,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '能力：${engine.capabilities.length} 项。只读浏览不保留原生工程；按需编辑时才建立独立会话，关闭或退出即释放。',
+              style: T.ui11.copyWith(color: c.textSecondary, height: 1.45),
+            ),
+            const SizedBox(height: 4),
+            SelectableText(
+              engine.libraryPath,
+              style: T.numSm.copyWith(
+                fontSize: 10.5,
+                color: c.textTertiary,
+                height: 1.4,
+              ),
+            ),
+            const SizedBox(height: 3),
+            SelectableText(
+              'SHA-256 ${engine.sha256}',
+              style: T.numSm.copyWith(
+                fontSize: 10,
+                color: c.textTertiary,
+                height: 1.4,
+              ),
             ),
           ],
         ),
@@ -1028,97 +1233,61 @@ Future<void> showImagePropertiesDialog(
   );
 }
 
-Widget _propertyLabel(InkColors c, String text) => Padding(
-  padding: const EdgeInsets.only(bottom: 5),
-  child: Text(
-    text,
-    style: T.ui11.copyWith(
-      color: c.textSecondary,
-      fontWeight: FontWeight.w700,
-      letterSpacing: 0.5,
-    ),
+Widget _propertyRow(InkColors c, String label, String value) => Padding(
+  padding: const EdgeInsets.symmetric(vertical: 4),
+  child: Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      SizedBox(
+        width: 138,
+        child: Text(
+          label,
+          style: T.ui11.copyWith(color: c.textSecondary, height: 1.4),
+        ),
+      ),
+      Expanded(
+        child: Text(
+          value,
+          style: T.ui12.copyWith(color: c.text, height: 1.4),
+        ),
+      ),
+    ],
   ),
 );
 
-Widget _propertyRow(
-  InkColors c,
-  String label,
-  String value, {
-  bool selectable = false,
-}) {
-  return Padding(
-    padding: const EdgeInsets.symmetric(vertical: 2.5),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 112,
-          child: Text(
-            label,
-            style: T.ui11.copyWith(color: c.textTertiary, height: 1.45),
-          ),
-        ),
-        Expanded(
-          child: selectable
-              ? SelectableText(
-                  value,
-                  style: T.ui12.copyWith(
-                    color: c.text,
-                    height: 1.4,
-                    fontSize: 12,
-                  ),
-                )
-              : Text(
-                  value,
-                  style: T.ui12.copyWith(color: c.text, height: 1.4),
-                ),
-        ),
-      ],
-    ),
-  );
-}
-
-Future<CloseDirtyResult> showCloseDirtyDialog(
+/// Discarding is always explicit. Returns true only when the user chooses to
+/// abandon unsaved edits; dismissing the dialog or Escape keeps them.
+Future<bool> showDiscardEditDialog(
   BuildContext context, {
   required InkColors c,
-  required String title,
-  bool multiple = false,
+  required String fileName,
 }) async {
-  final result = await showDialog<CloseDirtyResult>(
+  final result = await showDialog<bool>(
     context: context,
+    barrierDismissible: false,
     barrierColor: const Color(0x660B0D10),
     builder: (dialogContext) => ViewerDialogShell(
       c: c,
-      title: multiple ? '放弃未导出的更改？' : '关闭前要导出吗？',
-      width: 440,
+      title: '放弃未导出的编辑？',
+      width: 430,
       actions: [
         ViewerOutlinedButton(
           c: c,
-          label: '取消',
-          onTap: () => Navigator.of(dialogContext).pop(CloseDirtyResult.cancel),
+          label: '放弃更改',
+          danger: true,
+          onTap: () => Navigator.of(dialogContext).pop(true),
         ),
-        ViewerTextButton(
+        ViewerFilledButton(
           c: c,
-          label: multiple ? '放弃并退出' : '放弃更改',
-          onTap: () =>
-              Navigator.of(dialogContext).pop(CloseDirtyResult.discard),
-          padding: const EdgeInsets.symmetric(horizontal: 11),
-          height: 34,
+          label: '继续编辑',
+          onTap: () => Navigator.of(dialogContext).pop(false),
         ),
-        if (!multiple)
-          ViewerFilledButton(
-            c: c,
-            label: '导出…',
-            onTap: () => Navigator.of(dialogContext).pop(CloseDirtyResult.export),
-          ),
       ],
       child: Text(
-        multiple
-            ? '有标签包含尚未导出的更改。关闭窗口后这些编辑会丢失；源文件不会被修改。请先导出需要保留的更改。'
-            : '“$title”有尚未导出的更改。关闭标签不会修改源文件，但当前会话中的编辑会丢失。',
-        style: T.ui13.copyWith(color: c.textSecondary, height: 1.6),
+        '“$fileName”的编辑尚未另存为副本。放弃后这些编辑会丢失；原文件从未被修改。',
+        style: T.ui12.copyWith(color: c.textSecondary, height: 1.55),
       ),
     ),
   );
-  return result ?? CloseDirtyResult.cancel;
+  return result ?? false;
 }

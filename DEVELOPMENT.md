@@ -2,15 +2,11 @@
 
 English · [简体中文](DEVELOPMENT.zh-CN.md) · [Viewer](README.md)
 
-LumaLeaf Viewer is a Flutter Windows desktop application with a real C11 image engine. The interface runs on Flutter 3.41.8; image decoding, edits, and encoding run in per-document Dart isolates through the Quirewise Image SDK Dart FFI binding.
+This guide describes the single-canvas generation of LumaLeaf Viewer. The design rationale and user-facing boundaries are in [Design](docs/DESIGN.md) and [README](README.md).
 
 ## Quick start
 
-Requirements on Windows x64:
-
-- Flutter 3.41.8 stable (Dart 3.11), with Windows desktop support enabled;
-- Visual Studio 2022 with **Desktop development with C++** (the Flutter build uses the installed MSVC toolchain through CMake);
-- no account, service, or network access at runtime.
+Requirements: Windows x64, Flutter 3.41.8 stable (Dart 3.11.5), Visual Studio 2022 with the Desktop development with C++ workload, and the bundled SDK DLL at `third_party/quirewise/quirewise_image_sdk.dll`.
 
 ```powershell
 flutter pub get
@@ -19,178 +15,134 @@ flutter test
 flutter build windows --release
 ```
 
-The release folder is `build\windows\x64\runner\Release\`. Ship or run the whole folder: `lumaleaf_viewer.exe`, `flutter_windows.dll`, plugin DLLs, and `data\`. `data\quirewise_image_sdk.dll` is copied from `third_party\quirewise\` by a rule in `windows/CMakeLists.txt`; it is not optional. Run the release app with a sample file:
+The output is `build\windows\x64\runner\Release\lumaleaf_viewer.exe`; ship/copy the whole Release directory (the `data` folder and every DLL beside the exe). The build does not download native code; the runner copies the bundled Quirewise DLL into `data\`. The Flutter commands need network access for their package resolution, while the built app does not use the network.
 
-```powershell
-.\build\windows\x64\runner\Release\lumaleaf_viewer.exe .\docs\samples\strelitzia.png
-```
-
-On a first run, Windows may show its standard unsigned application warning. No installer, file association, or auto-update mechanism is part of 0.1.0.
+Pass one or several local paths to the executable to test direct open; no arguments opens the minimal empty canvas. User preferences come from the isolated Windows profile (`%APPDATA%\LumaLeaf\Viewer`), so launch smoke tests with a temporary `APPDATA` if you do not want to touch your own preferences.
 
 ## Repository map
 
 | Path | Responsibility |
 |---|---|
-| `lib/main.dart` | Windows window setup (hidden title bar, 1280 × 820, minimum 900 × 600), argument parsing, store and backend creation |
-| `lib/src/app.dart` | `ViewerApp`, theme, injectable seams for tests |
-| `lib/src/models.dart` | Immutable snapshot, frame, diagnostics, instance, format and path helpers |
-| `lib/src/persistence.dart` | Recent entries and dark preference, in-memory and file stores |
-| `lib/src/engine/viewer_engine.dart` | `ViewerBackend` / `ViewerDocument` interfaces used by the UI |
-| `lib/src/engine/real_engine.dart` | Isolate worker client; explicit DLL path; transferable RGBA buffers |
-| `lib/src/engine/viewer_worker.dart` | Isolate entry point; owns the real SDK runtime, project, immutable initial snapshot |
-| `lib/src/state/viewer_tab.dart` | Per-tab UI state, `ui.Image` decoding, atomic swaps, undo depth, protected export |
-| `lib/src/state/canvas_controller.dart` | Fit, pointer-anchored zoom, pan bounds, 2%–3200% range |
-| `lib/src/state/crop_geometry.dart` | Crop rectangles, handles, hit testing, integer conversion |
-| `lib/src/ui/viewer_screen.dart` | Shell state, tabs, shortcuts, dialogs, recents, window close protection |
-| `lib/src/ui/home_view.dart` | Home history, search, drop card, error banner |
-| `lib/src/ui/chrome.dart` | Title bar, tab strip, toolbar, status bar |
-| `lib/src/ui/image_canvas.dart` | Checkerboard, image painting, pointer handling, crop overlay |
-| `lib/src/ui/editor_sidebar.dart` | Layer list, edit actions, crop summary |
-| `lib/src/ui/dialogs.dart` | Export, scale, shortcuts, settings, properties, dirty-close dialogs |
-| `lib/src/ui/viewer_theme.dart` | Aurora-teal `InkColors` and Material theme |
-| `third_party/quirewise/` | Verified DLL, upstream notice, license texts, provenance |
-| `tools/` | Native engine rebuild, icon and demo-image generators, icon render test |
-| `test/` | Unit, real-engine integration, widget flow, and screenshot tests |
+| `lib/main.dart` | Bootstrap binding; read initial preferences/CLI paths; start `IsolateBrowserEngine` before `runApp`; configure `window_manager` hidden title bar, 1280 × 820 initial / 900 × 600 minimum window and show/focus. |
+| `lib/src/app.dart` | Root `StatefulWidget`; owns the preferences store snapshot, theme selection, and passes browser/edit/preview dependencies plus picker callbacks to `ViewerScreen`. |
+| `lib/src/persistence.dart` | `ViewerPreferences`, `PreferencesStore`, `FilePreferencesStore`, `MemoryPreferencesStore`; serialized atomic save of the latest revision; legacy `state.json` dark-only first-run fallback. |
+| `lib/src/browser/viewer_sequence.dart` | Immutable picture sequence: single path with optional directory scope, explicit selection with fixed order, project/fixed scope, current index preservation. |
+| `lib/src/browser/directory_scope.dart` | Natural case-insensitive filename/path ordering; raster candidate extension checks; `DirectoryAccessPolicy` / `LocalOnlyDirectoryPolicy`; `LocalDirectoryNeighborSource` same-directory listing and prefetch eligibility. |
+| `lib/src/browser/browser_session.dart` | Active picture + sequence + bounded decoded-image cache + optional prefetch coordinator; pending index, committed frame/index/metadata, latest request tokens, skip/retry notices, worker lifetime, resource disposal. |
+| `lib/src/browser/image_cache.dart` | `BrowserImageRecord` (path, `ui.Image`, snapshot, byte estimate) and LRU over both byte budget and entry cap; RGBA-to-`ui.Image` decoder using `ImmutableBuffer` / `ImageDescriptor.raw`. |
+| `lib/src/browser/thumbnail_controller.dart` | `ThumbnailProvider` adapter; lazy registration of mounted tiles; current-first microtask batching; 32 MiB / 128-entry default LRU; worker close vs reset/dispose. |
+| `lib/src/engine/browser_engine.dart` | Worker protocol wire types (`BrowserFrameData`, frame decode helper), `BrowserEngine` and prefetch listener interface. |
+| `lib/src/engine/browser_service.dart` / `browser_worker.dart` | Isolate client and native worker. One reusable runtime, project/snapshot closed after every decoded picture; latest-wins request handling; explicit path/SDK errors; close/kill timeouts. |
+| `lib/src/engine/thumbnail_provider.dart` | Local thumbnail worker using the real SDK; bounded reduction to a requested max edge; returns compact RGBA/opacity metadata; explicit close. |
+| `lib/src/engine/viewer_worker.dart` / `real_engine.dart` | The separate edit-session native worker and FFI backend (`IsolateViewerBackend`, `ViewerDocument` operations). Same real SDK, isolated from browsing. |
+| `lib/src/state/canvas_controller.dart` | Physical-pixel zoom and viewport state: fit/no-upscale, DPR-aware actual 100%, logical view, normalized centre, pointer-anchored zoom, pan clamps, quarter turns, stored view, logarithmic slider mapping. |
+| `lib/src/state/edit_session.dart` | On-demand `EditSession.pending`: native document lifetime, `ViewerDocument` operations, displayed `ui.Image`, original comparison cache, dirty depth, export safety (`exportTo`). |
+| `lib/src/state/crop_geometry.dart` | Crop rectangle inset, handles/hit testing, clamping and viewport-to-source mapping used by the edit overlay. |
+| `lib/src/ui/viewer_screen.dart` | Orchestration: browser session listener, keyboard/focus/Esc layers, pinned/auto/focus/strip layout, chrome callbacks, dialogs, toast, edit mode/guard/export flow, native window actions and window close. |
+| `lib/src/ui/viewer_chrome.dart` | Top bar, bottom bar, edit toolbar, empty canvas, drop overlay, toast; the exported widgets and `ViewerChromeMode`. |
+| `lib/src/ui/image_canvas.dart` | Pointer/gesture state machine (pan, wheel, double click, edge hot zones, crop handle drag), painter for backdrop/matte/checker/image/crop guides, clipped to the canvas; viewport/DPR post-frame sync. |
+| `lib/src/ui/thumbnail_strip.dart` | Lazy horizontal strip widget; tile register/unregister; selected tile visibility; local checker for transparent thumbnails. |
+| `lib/src/ui/dialogs.dart` | Export format dialog, scale input/validation, custom zoom, settings, properties, shortcut sheet, unsaved-edit guard; dialog shell and input decoration. |
+| `lib/src/ui/viewer_theme.dart` / `viewer_widgets.dart` | Ink/aurora tokens, light/dark theme, focus/pressed primitives, dialog shell helpers. |
+| `lib/src/perf_trace.dart` | Opt-in local release-verification timing log, off unless `LUMALEAF_VIEWER_PERF_LOG` is set. No telemetry. |
+| `test/` | Real-SDK integration tests plus deterministic fake-worker widget/unit tests. See [Tests](#tests-and-what-they-prove). |
 
-## How an image reaches the screen
+The old home page, tab controller, persistent editor sidebar and `chrome.dart` were removed with the redesign. There is no state or UI path for recent files or tab restoration in this generation. The old recents JSON is not migrated or shown.
 
-1. **Open request.** `ViewerScreen` creates a `ViewerTab.pending` and inserts a loading tab. The tab calls `IsolateViewerBackend.open(path)`.
-2. **Worker isolate.** `IsolateViewerDocument` starts `viewerWorkerMain` with the path and an explicit library path. The worker calls `QuirewiseImageRuntime.load(libraryPath: ...)`; the binding validates the DLL identity, ABI 1, symbol set, and structure layout. There is no search path or fallback library.
-3. **Content detection.** The worker reads the bytes (rejecting inputs over 128 MiB before decoding), checks PNG signature or JPEG SOI, then the `qwir` text prefix for QWIR; anything else is treated as QWB. Extension names are irrelevant.
-4. **Immutable original.** `openBytes` / `openIr` creates an `ImageProject`; the worker captures `_initial = await project.snapshot()` and keeps it open. It renders the current snapshot and reads `diagnostics()` and `instanceDetails`.
-5. **Transfer.** RGBA bytes and encoded outputs cross the isolate boundary as `TransferableTypedData`; metadata travels as plain maps. A response is matched to its request id and converted into a `ViewerException` with the SDK failure code, detail token, and native message.
-6. **Atomic display swap.** The UI decodes RGBA with `ui.ImmutableBuffer.fromUint8List` + raw RGBA `ImageDescriptor`. The old `ui.Image` remains painted while the worker and decoder run; only after the new image exists does `ViewerTab` replace and dispose the old one.
-7. **Viewport only.** Zoom, pan, fit, checkerboard and crop overlay are drawn by `ImageCanvas`; they never modify source bytes. The fitted form caps at 100% and leaves 28 px of padding. Zoom anchors on the pointer and clamps pan so at least 44 px of the image stays visible.
+## How a picture reaches the screen
 
-### Worker commands
+1. `ViewerScreen` creates a `BrowserSession` with the injected `BrowserEngine`, neighbour source, optional prefetch factory, and image budgets. Initial paths are opened in `initState`; an empty launch shows only the empty canvas.
+2. `BrowserSession.openPaths` calls `engine.decodeLatest` immediately. The returned frame contains metadata, diagnostics and RGBA bytes from the real worker; `decodeRgbaToImage` turns those bytes into a `ui.Image` through Flutter's raw-image descriptor. Only after the first frame is decoded, committed and attached to the canvas does the session start the optional local neighbour listing for a **single ordinary raster**. Explicit selections stay fixed; projects never auto-expand.
+3. The screen's listener is the single place that consumes a committed frame: it restores the group's in-memory `StoredView`/temporary quarter turn or fits, calls `ImageCanvas`'s controller, and updates title/dimensions/index together. It never displays an intermediate frame or the count of an uncommitted target.
+4. `ImageCanvas` reports its logical size and `MediaQuery.devicePixelRatio` to the controller after layout. The controller keeps zoom in physical display pixels per source pixel; its `imageRect` is snapped to physical pixels. The painter draws a neutral background, then a checker/matte only inside the transparent image rectangle, then the image with quarter-turn normalization and nearest/smooth sampling as appropriate. The painter is wrapped in `ClipRect` and the containing `Stack` has hard-edge clipping, so enlarged image output never draws over the top bar, footer or strip.
+5. Navigation requests update a pending index and a token. `IsolateBrowserEngine.decodeLatest` completes an older pending client future with `null` and the worker's request mailbox keeps only the newest queued decode. Stale results are not committed; their projects/snapshots are closed in `finally`. A native decode already executing is allowed to finish, then its result may be discarded. The production browse worker never accepts prefetch jobs.
+6. The optional prefetch worker (a separate `IsolateBrowserEngine` supplied by `BrowserSession.spawnPrefetchEngine`) receives at most immediate previous/next safe raster targets after 180 ms debounce. Returned RGBA is converted to a `ui.Image` on the main isolate and inserted into the same bounded LRU. Changing group/request generation sends empty targets and ignores late results. This is a perf trade-off, not a requirement for correctness; `prefetchEnabled` defaults to false unless a factory is supplied.
+7. On disposal/close, pending tokens are invalidated, current and cached `ui.Image` objects are disposed, queued targets are cleared, and the engine close waits/kills the isolate with a timeout. `BrowserSession` never retains an open native project; the reusable runtime is only an optimization.
 
-Each open tab owns one worker isolate and one native context. Requests are processed in order; native calls are synchronous on the worker, so the UI isolate stays free to paint and animate. The code uses only the public value API exported by `quirewise_image`.
+### Canvas geometry and interaction
 
-| Command | Native call | Returned to UI |
-|---|---|---|
-| `open` | `load`, `openBytes`/`openIr`, `snapshot`, `render`, `diagnostics` | initial frame, file size, engine version/ABI/SHA-256/capabilities |
-| `duplicate` | reads current canvas width, `project.duplicate(selected.id, x: width, y: 0)` | new frame where the new instance shares the resource and is selected |
-| `grayscale` | `project.apply(selected.id, ImageOperation.grayscale)` | new frame; only that binding changes |
-| `crop` | `project.crop(x:y:width:height:)` | new frame or structured error |
-| `rotate` | `project.rotate(quarterTurns: 1 or 3)` | new frame with swapped extents for quarter turns |
-| `scale` | `project.scale(numerator: percent, denominator: 100)` | new frame; nearest-neighbour sampling |
-| `undo` | `project.undo()` | restored frame; `undo.empty` is surfaced when history is exhausted |
-| `original` | render of the immutable initial snapshot | RGBA of the image as opened |
-| `encode` | `snapshot.encode(png/jpeg)` or `snapshot.saveIr(text/binary)` | encoded bytes |
-| `close` | snapshot → project → runtime, then closes the worker port | worker exits; repeated closes are idempotent |
+`ZoomCanvasController` is UI-framework independent apart from `dart:ui` sizes. Fit never exceeds 100% and leaves no artificial padding. `zoom` is physical display-pixel scale; `logicalScale = zoom / dpr`; `actualSize` sets physical 1.0. `viewportToImage`/source coordinates are kept in normalized viewport-centre units so resizing and crossing DPR preserves the source point under the pointer when appropriate. Pan is constrained so the image can cover the viewport when it is enlarged. A fit canvas does not pan. `ImageCanvas` owns pointer tracking and maps crop deltas through `canvas.imageRect.size / sourceSize`, so the crop follows the displayed image, not a fixed logical percentage.
 
-`ImageSdkException` is mapped to `ViewerException(kind: engine, code, detail, operation, message)`. File errors use `kind: file/write`. `friendlyMessage` in `lib/src/viewer_exception.dart` is the single place that turns stable tokens such as `encode.jpeg.alpha_not_opaque`, `png.animated`, `crop.out_of_bounds`, `undo.empty`, or `limit.*` into Chinese user guidance. The properties dialog still exposes the engine version, ABI, capability count, library path and hash.
+Keyboard handling lives in `ViewerScreen` with explicit precedence: text inputs ignore single-key shortcuts; a focused slider keeps arrows/Home/End for zoom and Esc releases it; menus/dialogs own input; then viewer shortcuts apply. `Esc` is layered: crop cancel → original comparison → strip/focus/edge hover → fit, then edit exit or the unsaved guard where applicable. Slider drags only snap to 100% when the gesture came from a pointer, not when keyboard arrows step the value.
 
-## What Viewer takes from `examples/dart`
+### Viewing versus editing
 
-The upstream [Dart examples](https://github.com/Quirewise/quirewise-image-sdk/tree/main/examples/dart) are a pure-Dart CLI (`bin/qwi_editor.dart`) and six runnable lessons. They are not a Flutter package and are not published to pub.dev. Viewer therefore depends on the same `quirewise_image` package from the SDK checkout and carries over the patterns that matter:
+Viewing workers only decode/render RGBA and metadata. Entering edit creates `EditSession.pending`, whose native backend opens a separate `ViewerDocument` on demand. The screen attaches the edit display `ui.Image` only after its first frame decodes; while loading, the previous viewer image stays visible with a small status hint. Every edit operation reads the current document/snapshot, invokes a real SDK operation, decodes the returned frame, and (only on success) replaces the displayed image and bumps the edit depth. Failures rethrow to the toolbar wrapper, which shows a toast and keeps the previous image.
 
-| Upstream pattern | Where it appears in Viewer |
-|---|---|
-| `QuirewiseImageRuntime.load(libraryPath: '--lib')`, no fallback | `resolveNativeLibraryPath`, `viewerWorkerMain`; release path `<exe dir>/data/quirewise_image_sdk.dll` |
-| `_openContent`: PNG signature, JPEG SOI, QWIR text prefix, otherwise IR binary | `_NativeWorker._openContent` |
-| Capture immutable snapshot and keep it open while edits proceed | `_NativeWorker._open` and `original` command |
-| `duplicate('first', x: raster.width, y: 0)` | `_NativeWorker._duplicate`, generalized to the selected instance |
-| Fixed transform order and explicit enums | `ImageOperation.grayscale`, `ImageOutput.png/jpeg`, `IrEncoding.text/binary`; UI applies one operation per request |
-| `try/finally` close of snapshot, project, runtime | every worker command and `_NativeWorker._close` |
-| Diagnostics and deterministic opaque-only JPEG policy | `_frameOf`, export dialog, fake tests, real-engine tests |
-| CLI input `--lib` / `QWI_LIBRARY` | Viewer uses the DLL beside the app; `LUMALEAF_VIEWER_QWI_LIBRARY` may point to an explicit development DLL |
+`EditSession` owns undo/dirty depth and the original comparison cache. `toggleOriginal` decodes the immutable original once and shows it at original pixel size while retaining the edit document; leaving comparison or editing restores the edit frame. Project layer UI is built from actual snapshot instances in paint order; duplicate appends to the right with the SDK's shared resource semantics and grayscale targets the selected instance only. The old always-visible sidebar is intentionally gone.
 
-Differences are intentional: Viewer runs each native project on its own isolate, keeps the initial snapshot for comparison, turns the frame into a Flutter `ui.Image`, maintains edit depth to protect unsaved work, and adds no CLI flags to the application.
+`exportTo(format, target)` encodes first through the SDK. It rejects a target that `isSameFilePath` sees as the opened source, creates the parent directory if needed, and uses `File('${target.path}.$pid.lumaleaf.tmp')`, `writeAsBytes(..., flush: true)`, then `rename`. On success it records the saved depth and returns the normalized path; on failure it removes its own temporary file where possible, records the error and rethrows without discarding the in-memory document. The screen treats success as “copy saved”, shows the notice and returns to the viewer of the unmodified source; cancel/failure stays in edit. Closing/discarding a dirty session is guarded by the discard dialog; `close()`/`dispose()` release native documents and `ui.Image`s idempotently. Because native calls cannot be interrupted, busy controls wait rather than pretending cancellation.
 
-## Export safety
+### Native edit worker
 
-`ViewerTab.exportTo` is the only write path:
-
-1. The export dialog chooses a format and explains its loss and metadata behaviour. JPEG cannot be selected when `diagnostics.opaque` is false.
-2. The Windows save dialog returns a path. Viewer appends the canonical extension when absent (`withExtension`).
-3. `isSameFilePath` compares normalised, case-folded paths. The opened source path is refused before encoding.
-4. `document.encode(format)` returns bytes only after the SDK succeeds. If it fails (`fidelityLoss`, limit, etc.), nothing is written.
-5. Bytes are written to `<target>.<pid>.lumaleaf.tmp` in the target directory and renamed into place; temporary files are removed on failure.
-6. `_savedDepth` is set to current `_editDepth`, clearing the “unsaved” state. The original file is never opened for writing.
-
-A dirty tab closed by the user opens a cancel / discard / export dialog. A window close with dirty tabs is intercepted by `WindowListener.onWindowClose` and `windowManager.setPreventClose`; the user must export first or confirm discard.
+The edit worker accepts operations against one document handle at a time: open/close, rotate, crop, scale, grayscale, duplicate, undo, original RGBA, encode and diagnostics. Errors are encoded with a stable kind/code/detail/operation/message and turned into `ViewerException`; FFI layout/ABI identity is checked by the upstream binding and the explicit library path is always used. `ViewerDocument` snapshots are immutable views from the SDK; the original is never mutated by viewing or saving a copy. `IsolateViewerBackend` exposes open and dispose; `BrowserEngine`/`ThumbnailProvider` have their own explicitly closed workers. Do not merge the browse and edit documents into one long-lived handle: lazy edit creation and safe lifetime isolation are deliberate.
 
 ## Local state
 
-`FileViewerStore` writes `%APPDATA%\LumaLeaf\Viewer\state.json` (falling back to `LOCALAPPDATA` or the current directory only if `APPDATA` is missing). Writes are serialized and use a temp file. Missing or malformed state is treated as an empty default; a failed save does not block viewing.
+Only `%APPDATA%\LumaLeaf\Viewer\preferences.json` is written for normal preferences. `FilePreferencesStore` uses a serialized “latest revision wins” save queue and sibling temporary file rename. Fields are `version`, `dark`, `bottomBar` (`pinned`/`auto`) and `backdrop` (`checker`/`white`/`black`). No file paths, recent entries, dimensions or thumbnails are stored. The store exposes `loadSync`/read, `save` and memory injection for tests.
 
-```json
-{
-  "version": 1,
-  "dark": false,
-  "recents": [
-    {
-      "path": "C:\\Pictures\\strelitzia.png",
-      "title": "strelitzia.png",
-      "width": 1600,
-      "height": 1000,
-      "source": "png",
-      "updatedAt": "2026-12-19T10:00:00.000Z"
-    }
-  ]
-}
-```
+When the new preferences file is absent, the store may read **only** `dark` from a legacy `state.json` as a first-run fallback. It never writes, deletes or migrates that file, never reads its `recents` into UI state, and stops consulting it once a new preferences file exists. Missing or malformed preference data falls back to defaults (light, pinned, checker). `MemoryPreferencesStore` is used by widget tests. The preference file can be reset by closing Viewer and deleting it; legacy records can be removed by the user separately, without affecting images.
 
-At most 40 recent entries are kept, newest first. Exporting or applying an edit updates dimensions/time for the source entry. Removing a recent or clearing the list changes only this file. `MemoryViewerStore` is used by widget tests and the screenshot generator.
+## Tests and what they prove
+
+Run all tests with `flutter test`; they require no network access. Real-engine tests use the bundled DLL via `LUMALEAF_VIEWER_QWI_LIBRARY` or the default `third_party/quirewise/quirewise_image_sdk.dll` path. Fake workers only stand in at the isolate boundary in UI/unit tests; they produce real RGBA and Flutter decodes it into actual `ui.Image`s. There is no alternate production decoder.
+
+| Test area/files | Coverage |
+|---|---|
+| `test/canvas_controller_test.dart` | Fit/no-upscale, physical zoom/DPR geometry, pointer-anchored zoom/clamps, pan bounds, quarter turns, stored view restore, logarithmic slider/snap behavior. |
+| `test/hidpi_pixel_test.dart` | End-to-end RepaintBoundary pixel checks at DPR 1, 1.25, 1.5, 1.75 and 2: actual pixels map one-to-one to physical pixels; 90° temporary-turn pixel mapping at 1.5. |
+| `test/persistence_test.dart` | Defaults, field round trip with no recents, serialized latest-wins saves, legacy `state.json` bytes untouched, corrupt fallback, memory store. |
+| `test/canvas_interaction_test.dart` | Real pointer/wheel events: wheel anchor, left/Space/middle panning, double-click actual/fit; edge arrows depend on hover/timeout, click the full strip, do not misfire during drag; side buttons; **pixel regression that a zoomed image is clipped to canvas and top bar/footer remain chrome**. |
+| `test/ui_shell_test.dart` / `ui_zoom_test.dart` | Single-canvas empty/viewing flow, directory resolution after first frame, explicit order, lazy thumbnail strip and selected-tile navigation, broken target retention/skip, auto-hide/focus/Esc layers, preferences/theme/backdrop, 900 × 600 layout, shortcut sheet, fit/actual/zoom presets/custom/custom validation, slider key focus. |
+| `test/ui_edit_test.dart` / `widget_smoke_test.dart` | No edit project while viewing; explicit real-rotate/undo/compare/dirty guard; crop drag exact integer apply/cancel/Esc; scale dialog validation & rational application; project layer selection/duplicate sharing/grayscale; transparent JPEG disabled; save-copy cancel/conflict/success atomic path; failed edit open recovery; initial/empty/failed-file states at minimum width. |
+| `test/browser_session_test.dart` / `thumbnail_controller_test.dart` | Immediate first frame, fixed selection, latest-wins, failed traversal, old-frame retention/retry, LRU hit avoids re-decode, release/dispose, separate prefetch engine, thumbnail batching/eviction/reload/worker close. |
+| `test/directory_scope_test.dart` | Natural sort, raster candidate rules, cloud/UNC rejection heuristics/real temp directory listing, projects not expanded, sequence invariants. |
+| `test/crop_geometry_test.dart` / `models_test.dart` | Crop handles/clamping/mapping; dimensions, zoom/byte formatting, path/snapshot/diagnostic wire maps, exception messages. |
+| `test/real_engine_test.dart` | **Real DLL + worker:** ABI 1/version 0.2.0/SHA/19 capabilities; transparent PNG, grayscale rebinding, undo, JPEG opacity rejection, EXIF diagnostics never applied, rotate/scale/crop/undo, PNG/JPEG/QWIR/QWB round trips, duplicate/shared resource saving, unsupported animated/16-bit inputs, close semantics. |
+| `test/real_browser_test.dart` | **Real browsing/thumbnail workers:** sample decode metadata, real temp directory natural sequence and on-demand neighbours, invalid target keeps old frame, QWIR explicit project, EXIF reported not applied, bounded thumbnail RGBA + decoded `ui.Image`, real edit rotation and source-byte preservation. |
+| `test/support/` | Deterministic fake engine/document/neighbour/thumbnail provider and widget harness. Fakes are test-only; harness pumps real async slices with `tester.runAsync`, mounts a root RepaintBoundary for pixel assertions, and never writes user preferences. |
+
+When adding a widget test that awaits real codec/file work, remember `testWidgets` runs in fake async: use `tester.runAsync` for `RepaintBoundary.toImage`/real IO, or synchronous temp cleanup patterns; use `createTempSync` where appropriate. Do not `await File.exists()` inside a fake-async test body just to assert output; use `existsSync`/`lengthSync` after real export has been drained. Persistent timers (toasts, edge-hide, prefetch debounce) must be cancelled by the widget/session lifecycle.
+
+## Windows shell notes
+
+- `main.dart` uses `window_manager` with `TitleBarStyle.hidden`; `ViewerTopBar` draws the app controls and calls native window actions. The title background handles drag, double-click maximise/restore and the pop-up system menu; buttons above it do not compete with those gestures. Thin in-client `_ResizeHandle` overlays invoke native edge resizing; the native frame also keeps standard Windows resizing available.
+- `windows/runner/main.cpp` creates the native window titled “LumaLeaf Viewer” at 1280 × 820. The Flutter side configures the same initial size, a 900 × 600 minimum, centered placement, hidden title bar and chrome-matched background. `ViewerScreen` is a `WindowListener`; `setPreventClose(true)` routes the close request through the unsaved-edit guard, then releases the prevent flag before actually closing when allowed. Maximise/unmaximise/restore events update the window button glyph.
+- F11 is **in-app focus mode** (the Flutter shell hides/overlays its own chrome); it does not toggle an OS-exclusive fullscreen window style. Auto-hide footer reveals as an overlay near the bottom edge or via keyboard traversal and does not resize the canvas.
+- Main window has the Viewer icon and product metadata from `windows/runner/Runner.rc`; version values come from `pubspec.yaml` (`0.1.0` for this first official release). The native engine is bundled by CMake/install steps; see the next section. Only Windows is configured in 0.1.0; Dart state/canvas units are testable on other hosts but chrome, pickers, drop, and packaging are wired for Windows.
 
 ## Native engine and DLL
 
-The bundled `third_party/quirewise/quirewise_image_sdk.dll` is a self-contained Windows x64 DLL (SHA-256 `899bc5a42026c41ad1cf22369bb615d515fc2967b11f1d8cb6c10b05199c986d`, imports `KERNEL32.dll` and `msvcrt.dll` only). `QuirewiseImageRuntime.load` checks its SHA-256 and shows it in the settings/properties dialog; tests assert ABI 1, version 0.2.0 and 19 capabilities.
+The bundled `third_party/quirewise/quirewise_image_sdk.dll` is a self-contained Windows x64 DLL (SHA-256 `899bc5a42026c41ad1cf22369bb615d515fc2967b11f1d8cb6c10b05199c986d`, imports `KERNEL32.dll` and `msvcrt.dll` only). `QuirewiseImageRuntime.load` checks its SHA-256 and shows it in the properties dialog; tests assert ABI 1, version 0.2.0 and 19 capabilities. The exact pinned upstream revisions, build toolchain, CMake options and caveats are in [third_party/quirewise/UPSTREAM.md](third_party/quirewise/UPSTREAM.md).
 
-The exact pinned upstream revisions, build toolchain, CMake options and caveats are in [third_party/quirewise/UPSTREAM.md](third_party/quirewise/UPSTREAM.md). To rebuild from source on Windows with MinGW-w64, CMake, Ninja and Git on PATH:
+To rebuild from source on Windows with MinGW-w64, CMake, Ninja and Git on PATH:
 
 ```powershell
 ./tools/build_engine.ps1
 ```
 
-The script fetches pinned Quirewise commits into a scratch directory under `%TEMP%`, builds the AV1/HEVC/HEIF provider packages, builds the shared SDK target with Image, Pixel, IR and codec sources as an in-tree superbuild, installs, and copies the DLL to `third_party\quirewise\`. `-WorkDir`, `-OutputDir`, `-Jobs` and `-Force` are available. It does not modify upstream source.
+The script fetches pinned Quirewise commits into a scratch directory under `%TEMP%`, builds the AV1/HEVC/HEIF provider packages, builds the shared SDK target with Image, Pixel, IR and codec sources as an in-tree superbuild, installs, and copies the DLL to `third_party\quirewise\`. `-WorkDir`, `-OutputDir`, `-Jobs` and `-Force` are available. It does not modify upstream source. The Release build uses the bundled DLL; it does not download or compile native code.
 
-The release build uses the bundled DLL; it does not download or compile native code. The upstream CLI and lessons can be run against the same DLL:
+The upstream CLI and lessons can be run against the same DLL from a clone of `quirewise-image-sdk`:
 
 ```powershell
-# from a clone of quirewise-image-sdk
 dart pub get
-# in examples/dart, using the path to Viewer's bundled DLL:
+# in examples/dart, with the Viewer's bundled DLL path:
 dart run bin/qwi_editor.dart --lib "C:\path\to\lumaleaf-viewer\third_party\quirewise\quirewise_image_sdk.dll" capabilities
 dart run bin/qwi_editor.dart --lib "C:\path\to\lumaleaf-viewer\third_party\quirewise\quirewise_image_sdk.dll" demo
 ```
 
-## Tests and what they prove
+The SDK's `examples/dart` is a CLI, so it does not supply Viewer's worker lifetime, DPI geometry, lazy thumbnail/prefetch or edit-session UI; those are implemented in this repository and documented above.
 
-Run all tests with `flutter test`. They do not require network access. The real-engine tests load the bundled Windows DLL explicitly through `LUMALEAF_VIEWER_QWI_LIBRARY` or `third_party/quirewise/quirewise_image_sdk.dll`.
+## Release verification and optional timing trace
 
-| File | Coverage |
-|---|---|
-| `test/models_test.dart` | Dimensions/zoom/byte formatting, path normalisation, round-half-up scaling, snapshot/diagnostic wire maps, exception mapping |
-| `test/canvas_controller_test.dart` | Fit and no-upscale rules, pointer-anchored zoom, clamps, pan bounds, manual zoom across image changes |
-| `test/crop_geometry_test.dart` | Initial inset, move/resize clamping, integer conversion, 8-handle hit testing at tolerance, viewport mapping |
-| `test/canvas_interaction_test.dart` | Real pointer/wheel gestures: wheel zoom anchors on the pointer, Space-drag pans by the pointer delta, dragging a crop corner updates the integer crop preview |
-| `test/persistence_test.dart` | Missing/malformed state, atomic serialized writes, invalid recent entries, memory store |
-| `test/real_engine_test.dart` | **Real DLL and worker isolate:** ABI/version/SHA/capabilities; transparent PNG; grayscale rebinding; undo; JPEG opaque-only export rejection; JPEG EXIF diagnostics never applied; rotate/scale/crop/undo; opaque JPEG export and reopen; PNG round trip; QWIR sharing with duplicate/grayscale, QWIR/QWB save/reopen and PNG flattening; animated/16-bit rejections; idempotent close and closed-handle errors |
-| `test/support/fakes.dart` | A deterministic engine double used only by widget tests and home screenshot |
-| `test/widget_smoke_test.dart` | Home chrome, picker → editor chrome, failure leaves home usable |
-| `test/viewer_flow_test.dart` | Rotate/undo/original/export PNG; scale dialog validation and application; crop Escape and apply; duplicate/grayscale selection; zoom shortcuts, F11 focus mode, shortcut dialog; settings and dark preference; tabs cycling, dirty close cancel/discard, Ctrl+Shift+T reopen, original file unchanged; recent search/open; export refusal of original path; disabled JPEG for transparent canvas; 900 × 600 layout |
-| `test/screenshots_test.dart` | Runs the real engine on `docs/samples/strelitzia.png` and writes the four public previews under `docs/images/`; requires Windows fonts |
+For local performance verification, set `LUMALEAF_VIEWER_PERF_LOG` to a writable file before launching the Release executable. `PerfTrace` appends one JSON object per lifecycle event (main enter, engine ready, screen init, first/next committed frame, first painted, edit open/ready/exit, group closed, navigation request). Frame records include the basename, dimensions, encoded byte count and whether it was the first frame; records are local only and are never uploaded. Leave the variable unset for normal runs. The optional local trace is described in [Privacy](PRIVACY.md).
 
-Some widget tests need real asynchronous engine work (`ImmutableBuffer.fromUint8List`, file IO). `test/support/widget_harness.dart` pumps real async slices with `tester.runAsync` between frames; keep that in mind when adding image or export tests. Test-only APIs are ordinary constructor parameters (`ViewerBackend`, `ViewerStore`, picker callbacks, `now`, `enableDrop`, `nativeWindow`).
+For visual verification use the actual Release client at the sizing/scaling you care about and inspect the window content plus high-DPI pixel tests; old preview images from the home/tab/sidebar generation are not valid evidence for this layout. The README screenshots are reviewed demo captures using public sample artwork and should be updated deliberately with corresponding documentation changes, not generated by a test that writes into the repository. To regenerate public demo artwork helpers only, `tools/make_demo_images.py` (Pillow/NumPy) and `tools/icon/render_icon_test.dart` / `tools/make_icon.py` remain developer utilities; they do not prove UI behaviour or write user data. Only test fixtures under `test/fixtures` and `docs/samples` are referenced by tests.
 
-To regenerate docs assets on Windows:
+## Packaging the Windows x64 release
 
-```powershell
-python tools/make_demo_images.py             # Pillow + NumPy, dev-only helpers
-flutter test tools/icon/render_icon_test.dart
-python tools/make_icon.py                    # writes app_icon.ico, assets/viewer.png, contact sheet
-flutter test test/screenshots_test.dart      # rewrites docs/images/*.png through the real SDK
-```
-
-## Windows shell notes
-
-- `main.dart` uses `window_manager` with `TitleBarStyle.hidden`; the Flutter title bar draws its own controls and calls `windowManager.startDragging` on pointer-down in non-button areas.
-- `windows/runner/main.cpp` creates the native window with title “LumaLeaf Viewer” and 1280 × 820 dimensions. The Flutter side sets the same default and a 900 × 600 minimum.
-- `windows/runner/Runner.rc` uses the Viewer icon and the product metadata “LumaLeaf Viewer” / “LumaLeaf”; version values come from `pubspec.yaml`.
-- `windowManager.setPreventClose` is enabled only while a tab is dirty. The close listener either lets a clean window close or opens the dirty-close flow.
-- Only Windows is configured in 0.1.0. The Dart state and canvas are platform-neutral, but window chrome, picker interceptors and packaging are wired for Windows.
+`flutter build windows --release` produces the complete portable application in `build\windows\x64\runner\Release\`. For v0.1.0 the published asset is a portable ZIP whose top-level folder contains that Release payload unchanged: the exe, `data\` (AOT `app.so`, Flutter assets, `NOTICE`, `LICENSE`, the Quirewise DLL and `data\licenses\quirewise\`), and the plugin/runtime DLLs beside the exe. Do not include PDB symbols, local logs, user preferences, internal notes, or source workspace material. The release also publishes a `SHA256SUMS.txt` over the ZIP; the checksum identifies integrity, not code signing. There is no installer or auto-updater in this release; users replace the extracted folder for a later portable version while keeping their own image files and preferences.
 
 ## Related documents
 
