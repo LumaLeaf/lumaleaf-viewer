@@ -35,6 +35,7 @@ jobs:
           name: lumaleaf-viewer-windows-x64-${{ github.sha }}
           path: |
             ${{ steps.build.outputs.zip_path }}
+            ${{ steps.build.outputs.installer_path }}
             ${{ steps.build.outputs.checksum_path }}
           if-no-files-found: error
           retention-days: 14

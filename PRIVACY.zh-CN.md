@@ -2,13 +2,31 @@
 
 简体中文 · [English](PRIVACY.md) · [Viewer](README.zh-CN.md)
 
-LumaLeaf Viewer 0.1.0 在你的电脑上打开并编辑图片。它不需要账户，不发起网络请求。LumaLeaf 不会从应用收到图片、缩略图、文件名、路径、使用事件或崩溃报告。应用中没有统计/遥测、分析 SDK、广告标识、远程图片获取器、更新检查器或云服务。
+LumaLeaf Viewer 0.1.1 在你的电脑上打开并编辑图片。它不需要账户，不发起网络请求。LumaLeaf 不会从应用收到图片、缩略图、文件名、路径、使用事件或崩溃报告。应用中没有统计/遥测、分析 SDK、广告标识、远程图片获取器、更新检查器或云服务。
 
 ## 你电脑上的文件
 
 - **打开的文件只读。** 文件在本地读入内存并解码。Viewer 从不以写入方式打开源路径。旋转、裁剪、缩放、灰度、复制、撤销与原图对比只改变当前内存中的编辑会话。`R` 的临时查看旋转、缩放与平移不会改动文件，也不写入磁盘。
 - **导出的是新副本。** 只有你在对话框中选择格式与保存位置后，Viewer 才写入。它拒绝打开的原件路径；若你选择另一个已存在文件，标准 Windows 保存对话框会先确认是否替换。Viewer 先编码，必要时创建目标目录，写同目录的 `…<pid>.lumaleaf.tmp` 临时文件并刷新，再改名到目标。失败时移除临时文件；原件与内存中的编辑都不会丢弃。副本不会写回原件。
-- **窗口标题。** Windows 按你的正常 Windows 配置在 Viewer 窗口标题/任务栏显示当前文件名称。Viewer 不会把它发送到任何地方。0.1.0 界面没有复制到剪贴板、上传或分享动作。
+- **窗口标题。** Windows 按你的正常 Windows 配置在 Viewer 窗口标题/任务栏显示当前文件名称。Viewer 不会把它发送到任何地方。0.1.1 界面没有复制到剪贴板、上传或分享动作。
+
+## 安装程序、快捷方式与文件关联
+
+v0.1.1 提供两种形式。**便携 ZIP** 不写入注册表关联，也不安装快捷方式。可选的**按用户安装程序**把文件安装到 `%LOCALAPPDATA%\Programs\LumaLeaf Viewer`（或你选择的文件夹），从不请求管理员权限。
+
+- **快捷方式与卸载程序。** 向导默认创建指向已安装 `lumaleaf_viewer.exe` 的开始菜单快捷方式，可选桌面快捷方式。Inno Setup 创建 `unins000.exe` 与标准按用户卸载信息，使 Windows 设置 → 已安装的应用可以移除程序。快捷方式与卸载程序只引用已安装的程序文件。
+- **可选的“打开方式”注册。** 若选择 `openwith` 任务（交互安装中默认勾选），安装程序写入以下 HKCU 值，使受支持文档出现在 Windows 的打开方式菜单。它不写文件扩展名默认值、`Explorer\FileExts\…\UserChoice` 或其他应用的 ProgID：
+
+  | HKCU 位置 | Viewer 写入的值 |
+  |---|---|
+  | `Software\Classes\LumaLeaf.Viewer.Image` | 默认值 `Image document`；`DefaultIcon` = `"<安装目录>\lumaleaf_viewer.exe",-102`（内嵌图片文档图标）；`shell\open\command` = `"<安装目录>\lumaleaf_viewer.exe" "%1"` |
+  | `Software\Classes\.png\OpenWithProgids`、`.jpg`、`.jpeg`、`.qwir`、`.qwb` | 每个扩展的 `OpenWithProgids` 列表中加入名称为 `LumaLeaf.Viewer.Image`、数据为空字符串的值 |
+  | `Software\RegisteredApplications` | `LumaLeaf Viewer` = `Software\LumaLeaf\Viewer\Capabilities` |
+  | `Software\LumaLeaf\Viewer\Capabilities` | `ApplicationName`、`ApplicationDescription`、`ApplicationIcon`、`InstallPath`，以及把五种扩展映射到 `LumaLeaf.Viewer.Image` 的 `FileAssociations` |
+
+  Windows 仍决定用哪个应用打开文件，并可能向你确认。安装程序绝不改变默认应用。完成页可选打开 `ms-settings:defaultapps` 让你手动选择；该项默认不勾选，静默安装从不运行。
+- **带所有权的清理。** 不勾选 `openwith` 重装会撤销 Viewer 自己的注册。卸载程序先把记录的 `InstallPath` 与自己的目录比较；仅当此安装仍拥有注册时才移除 Viewer 的条目，安装在其他目录的新副本会保留其注册。清理只删除每个 `OpenWithProgids` 列表中属于 Viewer 的具名值，不删除整个键，因此第三方“打开方式”项保留。卸载保留你的图片文件、偏好与已有 Windows 默认选择。若 Viewer 当前是某个默认应用，交互安装/卸载会说明 Windows 在另一应用接管前将无法使用该关联并先询问；静默安装按传入的 `/MERGETASKS` 执行且不显示提示。
+- **签名。** 安装程序与安装后的 Viewer 可执行文件均未签名。Windows 可能显示发布者确认。SHA-256 只核对下载文件完整性，不是签名。
 
 ## 同目录邻居、缩略图与预取
 
@@ -36,6 +54,8 @@ LumaLeaf Viewer 0.1.0 在你的电脑上打开并编辑图片。它不需要账�
 
 该文件在本地先写同目录临时文件再改名，只保留最新排队保存，不包含文件名、路径、浏览历史、图片尺寸、缩略图或最近条目。能访问你的 Windows 用户配置的人都可以读取它。
 
+通过安装 EXE 安装还会写入程序文件、快捷方式、卸载信息，以及仅在选择上述可选任务时写入前面列出的 HKCU 关联值。这些安装记录保留到卸载或取消任务。偏好文件与图片文件不会放进安装目录，也不会被卸载程序移除。
+
 **旧 `state.json`。** 早期预览把 `recents` 与 `dark` 保存在 `%APPDATA%\LumaLeaf\Viewer\state.json`。当 `preferences.json` 尚不存在时，本版本可能只读取旧 `dark` 作为首次运行外观回退。它**不会**加载、显示、迁移、复制或改写旧最近列表。Viewer 从不修改或删除已有的 `state.json`；新偏好文件存在后，不再读取旧文件。你可以在 Viewer 关闭时自行删除 `state.json` 以移除旧本地记录；这不会删除任何图片或导出副本。Viewer 的偏好与 LumaLeaf Reader 设置相互独立。
 
 ## 本地可选诊断
@@ -52,4 +72,4 @@ Flutter、LumaLeaf Design 以及插件 `window_manager`、`file_selector`、`des
 
 ## 变更
 
-本说明适用于 LumaLeaf Viewer 0.1.0 正式版。若后续变更影响保存的数据、网络行为或分享，必须在同一变更中更新本文档与英文对应版本。
+本说明适用于 LumaLeaf Viewer 0.1.1 正式版。若后续变更影响保存的数据、网络行为或分享，必须在同一变更中更新本文档与英文对应版本。

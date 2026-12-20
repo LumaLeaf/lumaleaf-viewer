@@ -1,7 +1,7 @@
 name: lumaleaf_viewer
 description: LumaLeaf Viewer - a calm local image viewer and light editor.
 publish_to: none
-version: 0.1.0
+version: 0.1.1
 
 environment:
   sdk: ^3.11.0

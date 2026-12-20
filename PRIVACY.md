@@ -2,13 +2,31 @@
 
 English · [简体中文](PRIVACY.zh-CN.md) · [Viewer](README.md)
 
-LumaLeaf Viewer 0.1.0 opens and edits images on your computer. It does not require an account and makes no network requests. LumaLeaf receives no images, thumbnails, file names, paths, usage events, or crash reports from the application. There is no telemetry, analytics SDK, advertising identifier, remote-image fetcher, update checker, or cloud service in the application.
+LumaLeaf Viewer 0.1.1 opens and edits images on your computer. It does not require an account and makes no network requests. LumaLeaf receives no images, thumbnails, file names, paths, usage events, or crash reports from the application. There is no telemetry, analytics SDK, advertising identifier, remote-image fetcher, update checker, or cloud service in the application.
 
 ## Files on your computer
 
 - **Opened files are read-only.** They are read and decoded locally into memory. Viewer never opens the source path for writing. Rotating, cropping, scaling, grayscale, duplicating, undo and original comparison only change the current in-memory edit session. Temporary view rotation (`R`), zoom and pan never modify any file and are not persisted to disk.
 - **Exports are a new copy.** Viewer writes only after you choose a format and save location. It refuses the path of the opened source file. If you choose another existing file, the standard Windows save dialog asks before replacing it. Viewer encodes first, creates the destination folder if needed, writes a sibling `…<pid>.lumaleaf.tmp` file, flushes it, then renames it to the target. On failure it removes the temporary file; the source and any edit still in memory are not discarded. A copy is not written back to the source.
-- **Window title.** Windows shows the current file's name in the Viewer window title/taskbar through your normal Windows profile. Viewer does not send it anywhere. The 0.1.0 interface has no copy-to-clipboard, upload or sharing action.
+- **Window title.** Windows shows the current file's name in the Viewer window title/taskbar through your normal Windows profile. Viewer does not send it anywhere. The 0.1.1 interface has no copy-to-clipboard, upload or sharing action.
+
+## Installer, shortcuts and file associations
+
+The v0.1.1 release offers two forms. The **portable ZIP** does not write registry associations or install shortcuts. The optional **per-user installer** installs files under `%LOCALAPPDATA%\Programs\LumaLeaf Viewer` (or a folder you choose) and never requests administrator rights.
+
+- **Shortcuts and uninstaller.** The wizard's default Start menu shortcut and optional desktop shortcut point to the installed `lumaleaf_viewer.exe`. Inno Setup creates `unins000.exe` and the standard per-user uninstall information so Windows Settings → Installed apps can remove the program. Shortcuts and the uninstaller only reference the installed program files.
+- **Optional Open with registration.** If the `openwith` task is selected (checked by default in the interactive installer), the installer writes these HKCU values so supported documents appear in Windows' Open with menu. It does not write file-extension default values, `Explorer\FileExts\…\UserChoice`, or another application's ProgID:
+
+  | HKCU location | Values written by Viewer |
+  |---|---|
+  | `Software\Classes\LumaLeaf.Viewer.Image` | Default `Image document`; `DefaultIcon` = `"<install>\lumaleaf_viewer.exe",-102` (the embedded image-document icon); `shell\open\command` = `"<install>\lumaleaf_viewer.exe" "%1"` |
+  | `Software\Classes\.png\OpenWithProgids`, `.jpg`, `.jpeg`, `.qwir`, `.qwb` | Empty-string value named `LumaLeaf.Viewer.Image` in each extension's `OpenWithProgids` list |
+  | `Software\RegisteredApplications` | `LumaLeaf Viewer` = `Software\LumaLeaf\Viewer\Capabilities` |
+  | `Software\LumaLeaf\Viewer\Capabilities` | `ApplicationName`, `ApplicationDescription`, `ApplicationIcon`, `InstallPath`, and `FileAssociations` mapping each of the five extensions to `LumaLeaf.Viewer.Image` |
+
+  Windows itself still decides which app opens a file and may prompt you. The installer never changes your default app. The finish page optionally opens `ms-settings:defaultapps` for you to choose manually; that link is unchecked and is never run by a silent install.
+- **Ownership-aware removal.** Re-running the installer without the `openwith` task withdraws Viewer's own registration. An uninstaller first compares the recorded `InstallPath` with its own directory and removes only Viewer's values if it still owns the registration; a newer copy installed elsewhere keeps its entries. Only Viewer's named values in each `OpenWithProgids` list are deleted, never the whole key, so third-party “Open with” entries survive. Uninstalling keeps your image files, preferences and existing Windows default choices. If Viewer is currently a default app, the interactive installer/uninstaller explains that Windows will stop using it until another app takes over and asks before continuing; silent installs follow their supplied `/MERGETASKS` choice without displaying prompts.
+- **Signing.** The installer executable and installed Viewer executable are unsigned. Windows may show a publisher confirmation. A SHA-256 checksum verifies the downloaded file but is not a signature.
 
 ## Directory neighbours, thumbnails and prefetch
 
@@ -36,6 +54,8 @@ Viewer stores one preferences file for normal use:
 
 The file is written locally with a temporary sibling and rename, keeps only the latest queued save, and contains no file names, paths, browsing history, image dimensions, thumbnails or recent-file entries. It is readable by anyone who can access your Windows profile.
 
+Installing through the setup EXE additionally writes the program files, shortcuts, uninstaller metadata and — only with the optional task above — the HKCU association values listed earlier. Those installer records remain until you uninstall or withdraw the task. Your preferences file and image files are not placed in the installation directory and are not removed by the uninstaller.
+
 **Older `state.json`.** Earlier previews stored `recents` and `dark` in `%APPDATA%\LumaLeaf\Viewer\state.json`. If `preferences.json` does not exist yet, this version may read only the old `dark` value as a first-run fallback. It does **not** load, display, migrate, copy or rewrite the old recent list. An existing `state.json` is never modified or deleted by Viewer. After a new preferences file exists, the old file is no longer consulted. To remove old local records yourself, you may delete `state.json` while Viewer is closed; doing so never deletes any image or exported copy. Viewer's preferences are separate from LumaLeaf Reader's settings.
 
 ## Local optional diagnostics
@@ -52,4 +72,4 @@ Flutter, LumaLeaf Design and the plugins `window_manager`, `file_selector`, `des
 
 ## Changes
 
-This statement applies to LumaLeaf Viewer 0.1.0 official release. If a later change affects stored data, network behaviour, or sharing, this document and its Chinese counterpart must be updated in the same change.
+This statement applies to LumaLeaf Viewer 0.1.1 official release. If a later change affects stored data, network behaviour, or sharing, this document and its Chinese counterpart must be updated in the same change.

@@ -8,11 +8,16 @@
 
 ![LumaLeaf Viewer showing the strelitzia demo image in a single unobstructed canvas](docs/images/viewer-light.png)
 
-## Official release 0.1.0
+## Official release 0.1.1
 
-**Download:** [LumaLeaf Viewer v0.1.0 — Windows x64 portable ZIP](https://github.com/LumaLeaf/lumaleaf-viewer/releases/latest). Extract the ZIP into a folder you can write to and run `lumaleaf_viewer.exe`; keep the `data` folder and the DLLs beside it. The interface is in Simplified Chinese. The Windows build is unsigned, so Windows SmartScreen may ask for confirmation. No signed installer, automatic updater, or file association is included in this first release. The release notes list the download, SHA-256 checksum, changes, limitations, and upgrade notes; you can also [build from source](#build-from-source).
+**Download:** [LumaLeaf Viewer v0.1.1](https://github.com/LumaLeaf/lumaleaf-viewer/releases/latest) offers a **per-user Windows x64 installer** and a **portable ZIP**. Run the installer (no administrator rights needed) for Start menu access, an optional desktop shortcut and optional **Open with** registration for `.png`, `.jpg`, `.jpeg`, `.qwir` and `.qwb`; or extract the ZIP into a folder you can write to and run `lumaleaf_viewer.exe`, keeping the `data` folder and DLLs beside it. The interface is in Simplified Chinese. The Windows binary is unsigned, so SmartScreen may ask for confirmation. There is no automatic updater; the release notes list both downloads, SHA-256 checksums, changes, limitations and upgrade notes. You can also [build from source](#build-from-source).
 
 LumaLeaf Viewer is part of the open-source LumaLeaf family. It follows the visual system and quiet desktop shell of [LumaLeaf Reader](https://github.com/LumaLeaf/lumaleaf-reader), while doing one job for images: show them clearly, apply precise whole-canvas edits only when asked, and keep the original file untouched.
+
+## Installer, file associations and the Viewer identity
+
+- **Per-user installer with ownership-aware cleanup.** The Inno Setup installer follows Reader's model: `%LOCALAPPDATA%\Programs\LumaLeaf Viewer`, lowest privileges, x64-compatible, English and Simplified Chinese setup languages, optional desktop shortcut, and a Start menu entry by default. The `openwith` task (checked by default) offers Viewer in the Windows **Open with** menu for every supported static image/project extension. It writes only HKCU entries and never changes a default app, `UserChoice` or another application's ProgID. Removing the task or uninstalling removes only Viewer's own entries while this installation still owns them; third-party Open with entries and Windows default choices survive. The finish page offers an unchecked, silent-safe **Default apps** settings link so you can promote Viewer yourself. See [Privacy](PRIVACY.md) for the exact registry values.
+- **A designed Viewer icon, not a recolored Reader mark.** The app icon is a deep aurora-teal rounded tile with the LumaLeaf folded leaf holding a sunlit landscape — the leaf and its light fold remain the family geometry. Its companion image-document icon is a folded white sheet with the same leaf picture and an aurora-teal **IMG** label; Windows uses that embedded icon for the associated PNG/JPEG/QWIR/QWB documents. Vector master, rendered masters, ICO frames and light/dark size sheets are in [docs/brand](docs/brand/viewer-icon.svg). The 0.1.1 notes cover the new artwork and installer; the first official release notes remain archived.
 
 ## One canvas, nothing else between you and the picture
 
@@ -63,7 +68,7 @@ Transparent artwork uses a checker backdrop only inside its own rectangle, and e
 
 Quirewise Image SDK ABI 1 / 0.2.0 defines the real capability boundary. LumaLeaf Viewer does not emulate features the engine lacks, and browsing, thumbnails and editing all use that same local SDK.
 
-| Area | In 0.1.0 | Not provided |
+| Area | In 0.1.1 | Not provided |
 |---|---|---|
 | Open | Static 8-bit PNG colour types 0/2/3/4/6 with `tRNS`; 8-bit JPEG (baseline and progressive where the decoder accepts it); QWIR/QWB detected by content | Animated/multi-frame PNG, 16-bit PNG, GIF, WebP, HEIC, AVIF, TIFF, RAW, colour management |
 | Browse | One active picture, a same-directory raster sequence on safe local fixed drives, an on-demand thumbnail strip, optional one-ahead/one-behind prefetch in a separate worker | Recursive galleries, libraries/catalogues, cloud or UNC auto-expansion, browsing QWIR/QWB neighbours, tabs, a home page, persistent recents |
@@ -72,7 +77,7 @@ Quirewise Image SDK ABI 1 / 0.2.0 defines the real capability boundary. LumaLeaf
 | JPEG | Import; deterministic opaque-only export at the engine's built-in quality | Quality controls, chroma options, metadata or EXIF preservation, exporting transparency to JPEG |
 | Metadata | Diagnostics for provenance, lossy origin, dropped metadata, raw EXIF orientation and opacity; properties explains an ignored EXIF direction | Applying EXIF orientation, writing EXIF/ICC/XMP, or colour-managing profiles |
 | Project | Self-contained QWIR text and QWB binary save/reopen; instance menu when a project has layers; copy shares the selected resource | Cloud projects, collaboration, version history, redo branches |
-| Limits | Up to 8,192 px per side, 16,777,216 pixels, 128 MiB encoded bytes, 32 undo states (engine defaults) | Larger canvases, 32-bit hosts, background cancellation of an SDK call, installers, file associations, automatic updates |
+| Limits | Up to 8,192 px per side, 16,777,216 pixels, 128 MiB encoded bytes, 32 undo states (engine defaults) | Larger canvases, 32-bit hosts, background cancellation of an SDK call, code-signed binaries, automatic updates |
 
 Edits live only in the current edit session until exported. The source path is never opened for writing. When an image is missing or rejected, the old committed frame remains visible where one exists and the error names the file; retrying a failed target is possible by navigating to it again. Because the native SDK calls are synchronous, cancelling or superseding work is implemented at the worker boundary: Viewer discards stale results and closes their resources, while a call already inside the SDK is allowed to finish. Viewer does not claim interruptible native decoding or rendering.
 

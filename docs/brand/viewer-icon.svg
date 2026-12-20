@@ -1,7 +1,43 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-labelledby="title desc">
   <title id="title">LumaLeaf Viewer</title>
-  <desc id="desc">The LumaLeaf folded leaf in the Viewer aurora-teal palette.</desc>
-  <path fill="#00745B" d="M6 18C21 18 34 22 44 31C32 45 27 63 30 80C12 68 6 48 6 18Z"/>
-  <path fill="#10A081" d="M37 86C31 49 50 17 94 6C95 53 82 83 44 93L76 31Z"/>
-  <path fill="#8CECDD" d="M37 86L76 31C67 57 58 77 44 93Z"/>
+  <desc id="desc">A folded aurora-teal leaf holding a sunlit landscape on a deep teal rounded tile.</desc>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#163C3A"/>
+      <stop offset="0.55" stop-color="#0E292B"/>
+      <stop offset="1" stop-color="#091B1E"/>
+    </linearGradient>
+    <linearGradient id="back" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#18A58D"/>
+      <stop offset="1" stop-color="#0A776D"/>
+    </linearGradient>
+    <linearGradient id="front" x1="0.1" y1="0.9" x2="0.85" y2="0.1">
+      <stop offset="0" stop-color="#0D9B86"/>
+      <stop offset="0.58" stop-color="#27CDB0"/>
+      <stop offset="1" stop-color="#64E8CE"/>
+    </linearGradient>
+    <linearGradient id="fold" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#8CEEDB"/>
+      <stop offset="1" stop-color="#D7FFF5"/>
+    </linearGradient>
+    <linearGradient id="sun" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFF4CD"/>
+      <stop offset="1" stop-color="#FFD47F"/>
+    </linearGradient>
+    <clipPath id="frontClip">
+      <path d="M37 86C31 49 50 17 94 6C95 53 82 83 44 93L76 31Z"/>
+    </clipPath>
+  </defs>
+  <rect x="40" y="40" width="944" height="944" rx="224" fill="url(#tile)"/>
+  <rect x="48" y="48" width="928" height="928" rx="216" fill="none" stroke="#4EDFC4" stroke-opacity="0.16" stroke-width="12"/>
+  <g transform="translate(78 78) scale(8.68)">
+    <path fill="url(#back)" d="M6 18C21 18 34 22 44 31C32 45 27 63 30 80C12 68 6 48 6 18Z"/>
+    <path fill="url(#front)" d="M37 86C31 49 50 17 94 6C95 53 82 83 44 93L76 31Z"/>
+    <g clip-path="url(#frontClip)">
+      <circle cx="71" cy="34" r="11.5" fill="url(#sun)"/>
+      <path d="M30 86C43 70 53 68 64 77C73 66 83 66 100 84V100H30Z" fill="#07524F" fill-opacity="0.66"/>
+      <path d="M30 91C46 81 57 78 67 84C77 75 89 78 100 90V102H30Z" fill="#043638" fill-opacity="0.82"/>
+    </g>
+    <path fill="url(#fold)" d="M37 86L76 31C67 57 58 77 44 93Z"/>
+  </g>
 </svg>

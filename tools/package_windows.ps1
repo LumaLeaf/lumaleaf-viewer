@@ -19,7 +19,11 @@ param(
     # Defaults to the version in the repository's pubspec.yaml.
     [string]$Version = '',
 
-    [string]$AssetStem = 'LumaLeaf-Viewer'
+    [string]$AssetStem = 'LumaLeaf-Viewer',
+
+    # Optional installer built from the same Release payload. When supplied it
+    # is placed beside the portable ZIP and covered by SHA256SUMS.txt.
+    [string]$InstallerPath = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -60,7 +64,7 @@ foreach ($relative in $required) {
 $payloadFiles = @(Get-ChildItem -LiteralPath $payload -Recurse -File)
 $badFiles = @($payloadFiles | Where-Object {
     $_.Extension -in @('.pdb', '.log', '.zip', '.tmp') -or
-    $_.Name -in @('preferences.json', 'state.json') -or
+    $_.Name -in @('preferences.json', 'state.json', 'lumaleaf-installed.marker') -or
     $_.FullName -match '[\\/]\.agent([\\/]|$)'
 })
 if ($badFiles.Count -gt 0) {
@@ -90,8 +94,29 @@ if (-not (Test-Path -LiteralPath $zipPath -PathType Leaf)) { throw 'Portable ZIP
 $zip = Get-Item -LiteralPath $zipPath
 if ($zip.Length -le 0) { throw 'Portable ZIP is empty.' }
 $sha256 = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
-$sumLine = "$sha256  $zipName"
-Set-Content -LiteralPath $sumsPath -Value $sumLine -Encoding Ascii
+$sumLines = @("$sha256  $zipName")
+
+$installerName = ''
+$installerPathOut = ''
+$installerSha = ''
+$installerSize = 0
+if (-not [string]::IsNullOrWhiteSpace($InstallerPath)) {
+    $installerSource = (Resolve-Path -LiteralPath $InstallerPath).Path
+    $installerName = Split-Path -Path $installerSource -Leaf
+    if ($installerName -ne "$folderName-setup.exe") {
+        throw "Installer filename '$installerName' must be '$folderName-setup.exe'."
+    }
+    $installerPathOut = Join-Path $out $installerName
+    if ($installerSource -ne $installerPathOut) {
+        Copy-Item -LiteralPath $installerSource -Destination $installerPathOut -Force
+    }
+    $installer = Get-Item -LiteralPath $installerPathOut
+    if ($installer.Length -le 0) { throw 'Installer is empty.' }
+    $installerSize = $installer.Length
+    $installerSha = (Get-FileHash -LiteralPath $installerPathOut -Algorithm SHA256).Hash.ToLowerInvariant()
+    $sumLines += "$installerSha  $installerName"
+}
+Set-Content -LiteralPath $sumsPath -Value $sumLines -Encoding Ascii
 
 if ($env:GITHUB_OUTPUT) {
     $outputs = @(
@@ -102,6 +127,10 @@ if ($env:GITHUB_OUTPUT) {
         "checksum_path=$sumsPath"
         "sha256=$sha256"
         "size_bytes=$($zip.Length)"
+        "installer_name=$installerName"
+        "installer_path=$installerPathOut"
+        "installer_sha256=$installerSha"
+        "installer_size_bytes=$installerSize"
     )
     Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value $outputs -Encoding Utf8
 }
@@ -109,4 +138,9 @@ if ($env:GITHUB_OUTPUT) {
 Write-Output "Portable package: $zipPath"
 Write-Output "Bytes: $($zip.Length)"
 Write-Output "SHA256: $sha256"
+if ($installerName) {
+    Write-Output "Installer: $installerPathOut"
+    Write-Output "Installer bytes: $installerSize"
+    Write-Output "Installer SHA256: $installerSha"
+}
 Write-Output "Checksum file: $sumsPath"

@@ -8,11 +8,16 @@
 
 ![LumaLeaf Viewer 以单画布展示 strelitzia 示例图，顶部栏与底栏不遮挡画面](docs/images/viewer-light.png)
 
-## 正式版 0.1.0
+## 正式版 0.1.1
 
-**下载：** [LumaLeaf Viewer v0.1.0 — Windows x64 便携 ZIP](https://github.com/LumaLeaf/lumaleaf-viewer/releases/latest)。把 ZIP 解压到你有写入权限的文件夹，运行 `lumaleaf_viewer.exe`，并保留同目录的 `data` 文件夹与其他 DLL。界面为简体中文。Windows 构建尚未签名，SmartScreen 可能要求确认。首个正式版不包含签名安装程序、自动更新器或文件关联。发行说明列出下载文件、SHA-256 校验值、变更、限制与升级说明；也可按[从源码构建](#从源码构建)自行编译。
+**下载：** [LumaLeaf Viewer v0.1.1](https://github.com/LumaLeaf/lumaleaf-viewer/releases/latest) 提供**按用户安装的 Windows x64 安装程序**与**便携 ZIP**。运行安装程序（无需管理员权限）可获得开始菜单入口、可选桌面快捷方式，以及为 `.png`、`.jpg`、`.jpeg`、`.qwir`、`.qwb` 提供的可选**打开方式**注册；也可以把 ZIP 解压到可写入的文件夹，保留同目录 `data` 与 DLL 后直接运行 `lumaleaf_viewer.exe`。界面为简体中文。Windows 程序尚未签名，SmartScreen 可能要求确认。本版本没有自动更新器；发行说明列出两种下载、SHA-256 校验值、变更、限制与升级说明。也可按[从源码构建](#从源码构建)自行编译。
 
 LumaLeaf Viewer 属于开源的 LumaLeaf 家族，沿用 [LumaLeaf Reader](https://github.com/LumaLeaf/lumaleaf-reader) 的视觉系统与安静桌面外壳，只专注一件事：把图片看清楚，需要时精确修改整幅画布，并始终让原件保持原样。
+
+## 安装器、文件关联与 Viewer 身份
+
+- **带所有权感知清理的按用户安装器。** Inno Setup 安装器沿用 Reader 的模式：安装到 `%LOCALAPPDATA%\Programs\LumaLeaf Viewer`，最低权限、x64 兼容、英文与简体中文安装界面，可选桌面快捷方式，默认创建开始菜单入口。`openwith` 任务（默认勾选）为所有受支持的静态图片/工程扩展在 Windows **打开方式**中提供 Viewer。它只写 HKCU，绝不修改默认应用、`UserChoice` 或其他程序的 ProgID。取消该任务或卸载时，仅当此安装仍拥有注册时才移除 Viewer 自己的条目；第三方“打开方式”项与 Windows 默认选择保持不变。完成页提供默认不勾选、静默安装也安全的**默认应用**设置链接，由你自行决定是否将 Viewer 设为默认。准确注册表值见[隐私说明](PRIVACY.zh-CN.md)。
+- **重新设计的 Viewer 图标，而不是换色的 Reader 标志。** 应用图标是深色 aurora-teal 圆角方形，其中 LumaLeaf 折叶托着一幅有阳光的风景——折叶轮廓与折面仍是家族几何语言。配套图片文档图标是折角白纸，内含同一折叶风景与 aurora-teal **IMG** 标签；Windows 用这个内嵌图标显示关联的 PNG/JPEG/QWIR/QWB 文档。矢量母版、渲染母版、ICO 各尺寸与深浅底对照图见 [docs/brand](docs/brand/viewer-icon.svg)。0.1.1 发行说明记录新图标与安装器，首个正式版说明继续归档。
 
 ## 一张画布，中间没有多余的东西
 
@@ -63,7 +68,7 @@ LumaLeaf Viewer 属于开源的 LumaLeaf 家族，沿用 [LumaLeaf Reader](https
 
 Quirewise Image SDK ABI 1 / 0.2.0 是真实能力边界。LumaLeaf Viewer 不会假装拥有引擎缺少的功能；浏览、缩略图与编辑全部使用同一个本地 SDK。
 
-| 区域 | 0.1.0 已提供 | 尚未提供 |
+| 区域 | 0.1.1 已提供 | 尚未提供 |
 |---|---|---|
 | 打开 | 按内容识别静态 8 位 PNG 类型 0/2/3/4/6（含 `tRNS`）、8 位 JPEG（baseline，以及解码器接受的 progressive）、QWIR/QWB | 动画/多帧 PNG、16 位 PNG、GIF、WebP、HEIC、AVIF、TIFF、RAW、色彩管理 |
 | 浏览 | 一个活动画面；安全本地固定盘上同目录栅格序列；按需缩略图条；独立 worker 中可选的前后各一张预取 | 递归图库、资料库/目录树、自动扩展到云盘或 UNC、把 QWIR/QWB 邻居自动加入序列、多标签、首页、持久最近记录 |
@@ -72,7 +77,7 @@ Quirewise Image SDK ABI 1 / 0.2.0 是真实能力边界。LumaLeaf Viewer 不会
 | JPEG | 导入；以引擎内置质量进行确定性的不透明专用导出 | 质量选项、色度选项、保留元数据或 EXIF、把透明内容导出为 JPEG |
 | 元数据 | 提供来源、有损来源、元数据丢弃、原始 EXIF 方向与不透明度的诊断；属性对话框解释为何忽略 EXIF 方向 | 自动应用 EXIF 方向、写回 EXIF/ICC/XMP、色彩配置管理 |
 | 工程 | 自包含 QWIR 文本与 QWB 二进制保存/重开；工程有多图层时显示实例菜单；复制共享所选资源 | 云端工程、协作、版本历史、重做分支 |
-| 限制 | 每边最多 8,192 像素、总计 16,777,216 像素、输入最多 128 MiB、引擎默认 32 个撤销状态 | 更大的画布、32 位宿主、在后台取消已开始的 SDK 调用、安装程序、文件关联、自动更新 |
+| 限制 | 每边最多 8,192 像素、总计 16,777,216 像素、输入最多 128 MiB、引擎默认 32 个撤销状态 | 更大的画布、32 位宿主、在后台取消已开始的 SDK 调用、代码签名二进制、自动更新 |
 
 编辑只存在于当前编辑会话，直到导出。源路径从不以写入方式打开。图片缺失或被拒绝时，只要已有旧帧，旧画面仍会保留；错误会指出文件名。再次导航到失败目标即可重试。由于原生 SDK 调用是同步的，取消或新请求覆盖旧请求在 worker 边界实现：Viewer 丢弃旧结果并关闭其资源，但已经进入 SDK 的调用会先完成。Viewer 不宣称支持可中断的原生解码或渲染。
 

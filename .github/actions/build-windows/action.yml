@@ -24,6 +24,18 @@ outputs:
   size_bytes:
     description: Portable ZIP size in bytes
     value: ${{ steps.package.outputs.size_bytes }}
+  installer_name:
+    description: Installer filename
+    value: ${{ steps.package.outputs.installer_name }}
+  installer_path:
+    description: Absolute path to the installer executable
+    value: ${{ steps.package.outputs.installer_path }}
+  installer_sha256:
+    description: SHA-256 of the installer executable
+    value: ${{ steps.package.outputs.installer_sha256 }}
+  installer_size_bytes:
+    description: Installer executable size in bytes
+    value: ${{ steps.package.outputs.installer_size_bytes }}
 runs:
   using: composite
   steps:
@@ -56,7 +68,29 @@ runs:
       shell: pwsh
       run: flutter build windows --release
 
-    - name: Package portable ZIP and SHA-256 checksum
+    - name: Build per-user Windows installer
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $version = ((Select-String -LiteralPath 'pubspec.yaml' -Pattern '^version:\s*([^\s+#]+)' | Select-Object -First 1).Matches[0].Groups[1].Value)
+        ./windows/installer/build.ps1 -Version "v$version" -SourceDir 'build/windows/x64/runner/Release' -OutputDir 'dist'
+
+    - name: Verify installer template and isolated image associations
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $version = ((Select-String -LiteralPath 'pubspec.yaml' -Pattern '^version:\s*([^\s+#]+)' | Select-Object -First 1).Matches[0].Groups[1].Value)
+        python windows/installer/verify_template.py
+        if ($LASTEXITCODE -ne 0) { throw 'Installer template checks failed.' }
+        ./windows/installer/test-association.ps1 -SourceDir 'build/windows/x64/runner/Release' -Version $version
+        $installer = "dist/LumaLeaf-Viewer-v$version-windows-x64-setup.exe"
+        if (-not (Test-Path -LiteralPath $installer -PathType Leaf)) { throw "Missing built installer: $installer" }
+
+    - name: Package portable ZIP, installer and SHA-256 checksum
       id: package
       shell: pwsh
-      run: ./tools/package_windows.ps1 -PayloadDir 'build/windows/x64/runner/Release' -OutputDir 'dist'
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $version = ((Select-String -LiteralPath 'pubspec.yaml' -Pattern '^version:\s*([^\s+#]+)' | Select-Object -First 1).Matches[0].Groups[1].Value)
+        $installer = "dist/LumaLeaf-Viewer-v$version-windows-x64-setup.exe"
+        ./tools/package_windows.ps1 -PayloadDir 'build/windows/x64/runner/Release' -OutputDir 'dist' -InstallerPath $installer
