@@ -144,6 +144,23 @@ SDK 的 `examples/dart` 是 CLI，不提供 Viewer 的 worker 生命周期、DPI
 
 `flutter build windows --release` 在 `build\windows\x64\runner\Release\` 生成完整便携应用。v0.1.0 发布的资产是便携 ZIP，其顶层文件夹原样包含该 Release 内容：exe、`data\`（AOT `app.so`、Flutter 资产、`NOTICE`、`LICENSE`、Quirewise DLL 与 `data\licenses\quirewise\`），以及 exe 旁的插件/运行时 DLL。不要包含 PDB 符号、本地日志、用户偏好、内部笔记或源码工作区材料。发行页同时发布 ZIP 的 `SHA256SUMS.txt`；校验值只用于完整性核对，不等于代码签名。本版本没有安装程序或自动更新器；后续便携版本通过替换解压后的程序文件夹升级，用户自己的图片与偏好不受影响。
 
+`tools/package_windows.ps1` 实现该约定，供本地打包、CI 与发行草稿工作流共用：
+
+```powershell
+flutter build windows --release
+./tools/package_windows.ps1 -PayloadDir 'build\windows\x64\runner\Release' -OutputDir 'dist'
+```
+
+它从 `pubspec.yaml` 读取版本，拒绝缺少 exe、AOT `app.so`、Quirewise DLL、SDK 许可或 Flutter 声明的载荷，也拒绝 `.pdb`、`.log`、`.zip`、本地状态或 `.agent` 文件；生成 `dist\LumaLeaf-Viewer-v<version>-windows-x64-portable.zip` 与 `dist\SHA256SUMS.txt`，存在 `GITHUB_OUTPUT` 时输出步骤结果。
+
+## GitHub Actions CI/CD
+
+- **CI — `.github/workflows/ci.yml`。** 在推送到 `main`、面向 `main` 的拉取请求与手动触发时运行。在 `windows-latest` 上不保留凭据地检出仓库，执行本地 `.github/actions/build-windows` 复合 action（固定 Flutter 3.41.8 stable、`pub get`、`analyze --no-fatal-infos`、全部真实 SDK/单元/widget 测试、Release 构建、共用打包脚本），再将便携 ZIP 与 `SHA256SUMS.txt` 作为保留 14 天的 workflow 产物上传。它只有 `contents: read`，不使用仓库密钥、签名证书或发布权限。README 的 CI 徽章指向此工作流。
+- **发行草稿 — `.github/workflows/release-draft.yml`。** 手动派发并填写已存在标签（如 `v0.1.0`）。`dry_run` 默认 `true`：使用工作流所在修订，验证远端标签存在且与 `pubspec.yaml` 版本一致，再执行同一构建/测试/打包 action，不接触 GitHub Releases。设为 `dry_run: false` 时改为检出该不可变标签，要求 `docs/releases/<tag>.md` 已有中英文审阅说明，并使用工作流短期 `GITHUB_TOKEN` 创建或刷新带 ZIP 与校验文件的**草稿**发行；拒绝修改已发布版本。自动追加的资产段落列出生成了文件名、字节数和 SHA-256。维护者复核两种语言、资产、签名状态与校验值后，在 GitHub Releases 手动发布草稿；这保留人工批准门禁，也避免静默替换已发布文件。准备后续正式版时，更新 `pubspec.yaml` 版本、编写 `docs/releases/v<version>.md`、给已测试提交打标签，再派发工作流。
+- **依赖 — `.github/dependabot.yml`。** 每周创建 GitHub Actions 更新 PR，并把 action pin 更新合组。第三方 action 固定到完整提交 SHA 并注明版本（`actions/checkout`、`subosito/flutter-action`、`actions/upload-artifact`）；第一方复合 action 与打包脚本取自当前检出的提交。Dependabot PR 仍须通过 CI 与审阅。它不改动 Dart Git 依赖，后者的精确修订仍由 `pubspec.yaml`/`pubspec.lock` 管理。
+- **产物与发行说明归档。** `docs/releases/v0.1.0.md` 归档首个正式版的发行说明；`docs/releases/README.md` 规定双语说明约定。新发行说明应写明变化、升级方法、限制与签名状态，不硬编码 ZIP 摘要；工作流会生成确切的资产校验段落。未来发布资产由 GitHub 托管 runner 构建，因此不要假定每次重建 ZIP 摘要都等于本地 v0.1.0 资产；应核对该次发行附带的摘要。
+- **自动化边界。** CI 验证构建、测试与打包；它不做代码签名、不发布正式版、不启动原生桌面交互会话，也不能替代 Windows 外壳人工审阅。本仓库不含签名证书或密钥。工作流创建的发行草稿在维护者批准前保持未发布；没有仅在推送标签时自动运行的工作流。
+
 ## 相关文档
 
 [设计说明](docs/DESIGN.zh-CN.md) · [隐私说明](PRIVACY.zh-CN.md) · [来源](third_party/quirewise/UPSTREAM.md) · [上游 SDK](https://github.com/Quirewise/quirewise-image-sdk) · [Dart 示例](https://github.com/Quirewise/quirewise-image-sdk/tree/main/examples/dart)

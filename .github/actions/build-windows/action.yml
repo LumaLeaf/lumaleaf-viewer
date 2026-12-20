@@ -1,0 +1,62 @@
+name: Build and package Windows x64 Viewer
+description: Set up pinned Flutter, analyze, test with the bundled SDK, build Release, and create the portable ZIP plus SHA-256 checksum.
+inputs:
+  flutter-version:
+    description: Exact Flutter stable version to install
+    required: false
+    default: '3.41.8'
+outputs:
+  version:
+    description: Version parsed from pubspec.yaml
+    value: ${{ steps.package.outputs.version }}
+  zip_name:
+    description: Portable ZIP filename
+    value: ${{ steps.package.outputs.zip_name }}
+  zip_path:
+    description: Absolute path to the portable ZIP
+    value: ${{ steps.package.outputs.zip_path }}
+  checksum_path:
+    description: Absolute path to SHA256SUMS.txt
+    value: ${{ steps.package.outputs.checksum_path }}
+  sha256:
+    description: SHA-256 of the portable ZIP
+    value: ${{ steps.package.outputs.sha256 }}
+  size_bytes:
+    description: Portable ZIP size in bytes
+    value: ${{ steps.package.outputs.size_bytes }}
+runs:
+  using: composite
+  steps:
+    - name: Set up Flutter
+      uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+      with:
+        flutter-version: ${{ inputs.flutter-version }}
+        channel: stable
+        cache: true
+
+    - name: Show toolchain versions
+      shell: pwsh
+      run: |
+        flutter --version
+        dart --version
+
+    - name: Resolve Dart dependencies
+      shell: pwsh
+      run: flutter pub get
+
+    - name: Static analysis
+      shell: pwsh
+      run: flutter analyze --no-fatal-infos
+
+    - name: Run real-SDK, unit and widget tests
+      shell: pwsh
+      run: flutter test --reporter expanded
+
+    - name: Build Windows Release
+      shell: pwsh
+      run: flutter build windows --release
+
+    - name: Package portable ZIP and SHA-256 checksum
+      id: package
+      shell: pwsh
+      run: ./tools/package_windows.ps1 -PayloadDir 'build/windows/x64/runner/Release' -OutputDir 'dist'

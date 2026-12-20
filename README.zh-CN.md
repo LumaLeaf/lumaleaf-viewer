@@ -3,6 +3,7 @@
 <h1 align="center">LumaLeaf Viewer</h1>
 <p align="center"><em>Minimal by design. Fast by nature.</em></p>
 <p align="center">一款安静、本地优先的 Windows 图片查看器与轻量编辑器，使用 Flutter 与 Quirewise Image SDK 构建。</p>
+<p align="center"><a href="https://github.com/LumaLeaf/lumaleaf-viewer/actions/workflows/ci.yml"><img src="https://github.com/LumaLeaf/lumaleaf-viewer/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI 状态"></a></p>
 <p align="center"><a href="README.md">English</a> · <a href="docs/DESIGN.zh-CN.md">设计说明</a> · <a href="DEVELOPMENT.zh-CN.md">构建文档</a> · <a href="PRIVACY.zh-CN.md">隐私说明</a></p>
 
 ![LumaLeaf Viewer 以单画布展示 strelitzia 示例图，顶部栏与底栏不遮挡画面](docs/images/viewer-light.png)

@@ -3,6 +3,7 @@
 <h1 align="center">LumaLeaf Viewer</h1>
 <p align="center"><em>Minimal by design. Fast by nature.</em></p>
 <p align="center">A calm local image viewer and light editor for Windows, built with Flutter and the Quirewise Image SDK.</p>
+<p align="center"><a href="https://github.com/LumaLeaf/lumaleaf-viewer/actions/workflows/ci.yml"><img src="https://github.com/LumaLeaf/lumaleaf-viewer/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a></p>
 <p align="center"><a href="README.zh-CN.md">简体中文</a> · <a href="docs/DESIGN.md">Design</a> · <a href="DEVELOPMENT.md">Build</a> · <a href="PRIVACY.md">Privacy</a></p>
 
 ![LumaLeaf Viewer showing the strelitzia demo image in a single unobstructed canvas](docs/images/viewer-light.png)
