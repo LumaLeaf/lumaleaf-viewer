@@ -94,25 +94,42 @@ Name: "{userdesktop}\{#ViewerName}"; Filename: "{app}\{#ViewerExe}"; WorkingDir:
 [Registry]
 ; Offer Viewer as an optional Open with app. Never write a file extension's
 ; default value, Explorer UserChoice, or another application's ProgID.
-; All registration is removed only while this installation still owns it.
+; Only this installation removes its own values, and only while it owns them.
+; Each supported format has its own ProgID and embedded document icon so that
+; Explorer shows the matching accent colour and lettermark once Viewer is the
+; chosen default for that format. The legacy Image ProgID stays registered for
+; default choices made by v0.1.1 and earlier; it is no longer offered as a new
+; Open with candidate.
 Root: HKCU; Subkey: "{#ClassesRoot}\LumaLeaf.Viewer.Image"; ValueType: string; ValueName: ""; ValueData: "Image document"; Tasks: openwith
 Root: HKCU; Subkey: "{#ClassesRoot}\LumaLeaf.Viewer.Image\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{#ViewerExe}"",-102"; Tasks: openwith
 Root: HKCU; Subkey: "{#ClassesRoot}\LumaLeaf.Viewer.Image\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#ViewerExe}"" ""%1"""; Tasks: openwith
-Root: HKCU; Subkey: "{#ClassesRoot}\.png\OpenWithProgids"; ValueType: string; ValueName: "LumaLeaf.Viewer.Image"; ValueData: ""; Tasks: openwith
-Root: HKCU; Subkey: "{#ClassesRoot}\.jpg\OpenWithProgids"; ValueType: string; ValueName: "LumaLeaf.Viewer.Image"; ValueData: ""; Tasks: openwith
-Root: HKCU; Subkey: "{#ClassesRoot}\.jpeg\OpenWithProgids"; ValueType: string; ValueName: "LumaLeaf.Viewer.Image"; ValueData: ""; Tasks: openwith
-Root: HKCU; Subkey: "{#ClassesRoot}\.qwir\OpenWithProgids"; ValueType: string; ValueName: "LumaLeaf.Viewer.Image"; ValueData: ""; Tasks: openwith
-Root: HKCU; Subkey: "{#ClassesRoot}\.qwb\OpenWithProgids"; ValueType: string; ValueName: "LumaLeaf.Viewer.Image"; ValueData: ""; Tasks: openwith
+Root: HKCU; Subkey: "{#ClassesRoot}\LumaLeaf.Viewer.PNG"; ValueType: string; ValueName: ""; ValueData: "PNG image"; Tasks: openwith
+Root: HKCU; Subkey: "{#ClassesRoot}\LumaLeaf.Viewer.PNG\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{#ViewerExe}"",-103"; Tasks: openwith
+Root: HKCU; Subkey: "{#ClassesRoot}\LumaLeaf.Viewer.PNG\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#ViewerExe}"" ""%1"""; Tasks: openwith
+Root: HKCU; Subkey: "{#ClassesRoot}\LumaLeaf.Viewer.JPEG"; ValueType: string; ValueName: ""; ValueData: "JPG image"; Tasks: openwith
+Root: HKCU; Subkey: "{#ClassesRoot}\LumaLeaf.Viewer.JPEG\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{#ViewerExe}"",-104"; Tasks: openwith
+Root: HKCU; Subkey: "{#ClassesRoot}\LumaLeaf.Viewer.JPEG\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#ViewerExe}"" ""%1"""; Tasks: openwith
+Root: HKCU; Subkey: "{#ClassesRoot}\LumaLeaf.Viewer.QWIR"; ValueType: string; ValueName: ""; ValueData: "QWIR project"; Tasks: openwith
+Root: HKCU; Subkey: "{#ClassesRoot}\LumaLeaf.Viewer.QWIR\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{#ViewerExe}"",-105"; Tasks: openwith
+Root: HKCU; Subkey: "{#ClassesRoot}\LumaLeaf.Viewer.QWIR\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#ViewerExe}"" ""%1"""; Tasks: openwith
+Root: HKCU; Subkey: "{#ClassesRoot}\LumaLeaf.Viewer.QWB"; ValueType: string; ValueName: ""; ValueData: "QWB project"; Tasks: openwith
+Root: HKCU; Subkey: "{#ClassesRoot}\LumaLeaf.Viewer.QWB\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{#ViewerExe}"",-106"; Tasks: openwith
+Root: HKCU; Subkey: "{#ClassesRoot}\LumaLeaf.Viewer.QWB\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#ViewerExe}"" ""%1"""; Tasks: openwith
+Root: HKCU; Subkey: "{#ClassesRoot}\.png\OpenWithProgids"; ValueType: string; ValueName: "LumaLeaf.Viewer.PNG"; ValueData: ""; Tasks: openwith
+Root: HKCU; Subkey: "{#ClassesRoot}\.jpg\OpenWithProgids"; ValueType: string; ValueName: "LumaLeaf.Viewer.JPEG"; ValueData: ""; Tasks: openwith
+Root: HKCU; Subkey: "{#ClassesRoot}\.jpeg\OpenWithProgids"; ValueType: string; ValueName: "LumaLeaf.Viewer.JPEG"; ValueData: ""; Tasks: openwith
+Root: HKCU; Subkey: "{#ClassesRoot}\.qwir\OpenWithProgids"; ValueType: string; ValueName: "LumaLeaf.Viewer.QWIR"; ValueData: ""; Tasks: openwith
+Root: HKCU; Subkey: "{#ClassesRoot}\.qwb\OpenWithProgids"; ValueType: string; ValueName: "LumaLeaf.Viewer.QWB"; ValueData: ""; Tasks: openwith
 Root: HKCU; Subkey: "{#RegisteredApplicationsRoot}"; ValueType: string; ValueName: "LumaLeaf Viewer"; ValueData: "{#CapabilitiesRoot}"; Tasks: openwith
 Root: HKCU; Subkey: "{#CapabilitiesRoot}"; ValueType: string; ValueName: "ApplicationName"; ValueData: "LumaLeaf Viewer"; Tasks: openwith
 Root: HKCU; Subkey: "{#CapabilitiesRoot}"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "{cm:AppDescription}"; Tasks: openwith
 Root: HKCU; Subkey: "{#CapabilitiesRoot}"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: """{app}\{#ViewerExe}"",0"; Tasks: openwith
 Root: HKCU; Subkey: "{#CapabilitiesRoot}"; ValueType: string; ValueName: "InstallPath"; ValueData: "{app}"; Tasks: openwith
-Root: HKCU; Subkey: "{#CapabilitiesRoot}\FileAssociations"; ValueType: string; ValueName: ".png"; ValueData: "LumaLeaf.Viewer.Image"; Tasks: openwith
-Root: HKCU; Subkey: "{#CapabilitiesRoot}\FileAssociations"; ValueType: string; ValueName: ".jpg"; ValueData: "LumaLeaf.Viewer.Image"; Tasks: openwith
-Root: HKCU; Subkey: "{#CapabilitiesRoot}\FileAssociations"; ValueType: string; ValueName: ".jpeg"; ValueData: "LumaLeaf.Viewer.Image"; Tasks: openwith
-Root: HKCU; Subkey: "{#CapabilitiesRoot}\FileAssociations"; ValueType: string; ValueName: ".qwir"; ValueData: "LumaLeaf.Viewer.Image"; Tasks: openwith
-Root: HKCU; Subkey: "{#CapabilitiesRoot}\FileAssociations"; ValueType: string; ValueName: ".qwb"; ValueData: "LumaLeaf.Viewer.Image"; Tasks: openwith
+Root: HKCU; Subkey: "{#CapabilitiesRoot}\FileAssociations"; ValueType: string; ValueName: ".png"; ValueData: "LumaLeaf.Viewer.PNG"; Tasks: openwith
+Root: HKCU; Subkey: "{#CapabilitiesRoot}\FileAssociations"; ValueType: string; ValueName: ".jpg"; ValueData: "LumaLeaf.Viewer.JPEG"; Tasks: openwith
+Root: HKCU; Subkey: "{#CapabilitiesRoot}\FileAssociations"; ValueType: string; ValueName: ".jpeg"; ValueData: "LumaLeaf.Viewer.JPEG"; Tasks: openwith
+Root: HKCU; Subkey: "{#CapabilitiesRoot}\FileAssociations"; ValueType: string; ValueName: ".qwir"; ValueData: "LumaLeaf.Viewer.QWIR"; Tasks: openwith
+Root: HKCU; Subkey: "{#CapabilitiesRoot}\FileAssociations"; ValueType: string; ValueName: ".qwb"; ValueData: "LumaLeaf.Viewer.QWB"; Tasks: openwith
 
 #ifndef IsolatedTest
 [Run]
@@ -127,8 +144,8 @@ const
   AssociationClasses = '{#ClassesRoot}';
   AssociationCapabilities = '{#CapabilitiesRoot}';
   AssociationRegisteredApps = '{#RegisteredApplicationsRoot}';
-  AssociationProgId = 'LumaLeaf.Viewer.Image';
   AssociationRegisteredName = 'LumaLeaf Viewer';
+  LegacyProgId = 'LumaLeaf.Viewer.Image';
 #ifdef IsolatedTest
   IsolatedBuild = True;
 #else
@@ -155,6 +172,15 @@ begin
     (CompareText(InstalledTo, ExpandConstant('{app}')) = 0);
 end;
 
+function IsViewerProgId(const Value: String): Boolean;
+begin
+  Result := (CompareText(Value, LegacyProgId) = 0) or
+    (CompareText(Value, 'LumaLeaf.Viewer.PNG') = 0) or
+    (CompareText(Value, 'LumaLeaf.Viewer.JPEG') = 0) or
+    (CompareText(Value, 'LumaLeaf.Viewer.QWIR') = 0) or
+    (CompareText(Value, 'LumaLeaf.Viewer.QWB') = 0);
+end;
+
 function IsDefaultFor(Extension: String): Boolean;
 var
   Value: String;
@@ -163,7 +189,7 @@ begin
   UserChoicePath := 'Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\' +
     Extension + '\UserChoice';
   Result := RegQueryStringValue(HKCU, UserChoicePath, 'ProgId', Value) and
-    (CompareText(Value, AssociationProgId) = 0);
+    IsViewerProgId(Value);
 end;
 
 function MayBeDefault(): Boolean;
@@ -172,27 +198,58 @@ begin
     IsDefaultFor('.jpeg') or IsDefaultFor('.qwir') or IsDefaultFor('.qwb');
 end;
 
+procedure RemoveOpenWithCandidate(const Extension, ProgId: String);
+begin
+  RegDeleteValue(HKCU, AssociationClasses + '\' + Extension + '\OpenWithProgids', ProgId);
+end;
+
+procedure RemoveProgId(const ProgId: String);
+begin
+  if RegKeyExists(HKCU, AssociationClasses + '\' + ProgId) then
+    RegDeleteKeyIncludingSubkeys(HKCU, AssociationClasses + '\' + ProgId);
+end;
+
+{ v0.1.1 offered one Image ProgID to every extension. The new install keeps its
+  ProgID for existing default choices, but must stop offering it as a candidate. }
+procedure RemoveLegacyOpenWithCandidates();
+begin
+  Log('Removing legacy Open with candidates for: ' + LegacyProgId);
+  RemoveOpenWithCandidate('.png', LegacyProgId);
+  RemoveOpenWithCandidate('.jpg', LegacyProgId);
+  RemoveOpenWithCandidate('.jpeg', LegacyProgId);
+  RemoveOpenWithCandidate('.qwir', LegacyProgId);
+  RemoveOpenWithCandidate('.qwb', LegacyProgId);
+end;
+
 procedure RemoveOwnedAssociation();
 begin
   Log('Association cleanup for: ' + ExpandConstant('{app}'));
-  // A newer copy may own the same ProgID. If its command is registered, the
-  // old uninstaller or an unselected optional task must leave everything alone.
+  // A newer copy may own the same ProgIDs. If its InstallPath is registered,
+  // the old uninstaller or an unselected optional task must leave everything alone.
   if not OwnsAssociation() then
   begin
     Log('Association not owned; nothing removed.');
     Exit;
   end;
   Log('Association owned; removing this copy''s values.');
-  RegDeleteValue(HKCU, AssociationClasses + '\.png\OpenWithProgids', AssociationProgId);
-  RegDeleteValue(HKCU, AssociationClasses + '\.jpg\OpenWithProgids', AssociationProgId);
-  RegDeleteValue(HKCU, AssociationClasses + '\.jpeg\OpenWithProgids', AssociationProgId);
-  RegDeleteValue(HKCU, AssociationClasses + '\.qwir\OpenWithProgids', AssociationProgId);
-  RegDeleteValue(HKCU, AssociationClasses + '\.qwb\OpenWithProgids', AssociationProgId);
+  RemoveOpenWithCandidate('.png', 'LumaLeaf.Viewer.PNG');
+  RemoveOpenWithCandidate('.png', LegacyProgId);
+  RemoveOpenWithCandidate('.jpg', 'LumaLeaf.Viewer.JPEG');
+  RemoveOpenWithCandidate('.jpg', LegacyProgId);
+  RemoveOpenWithCandidate('.jpeg', 'LumaLeaf.Viewer.JPEG');
+  RemoveOpenWithCandidate('.jpeg', LegacyProgId);
+  RemoveOpenWithCandidate('.qwir', 'LumaLeaf.Viewer.QWIR');
+  RemoveOpenWithCandidate('.qwir', LegacyProgId);
+  RemoveOpenWithCandidate('.qwb', 'LumaLeaf.Viewer.QWB');
+  RemoveOpenWithCandidate('.qwb', LegacyProgId);
   RegDeleteValue(HKCU, AssociationRegisteredApps, AssociationRegisteredName);
   if RegKeyExists(HKCU, AssociationCapabilities) then
     RegDeleteKeyIncludingSubkeys(HKCU, AssociationCapabilities);
-  if RegKeyExists(HKCU, AssociationClasses + '\' + AssociationProgId) then
-    RegDeleteKeyIncludingSubkeys(HKCU, AssociationClasses + '\' + AssociationProgId);
+  RemoveProgId(LegacyProgId);
+  RemoveProgId('LumaLeaf.Viewer.PNG');
+  RemoveProgId('LumaLeaf.Viewer.JPEG');
+  RemoveProgId('LumaLeaf.Viewer.QWIR');
+  RemoveProgId('LumaLeaf.Viewer.QWB');
 end;
 
 function OfferDefaultApps(): Boolean;
@@ -217,8 +274,16 @@ begin
   Log('CurStepChanged: ' + IntToStr(Ord(CurStep)));
   if CurStep = ssInstall then
     WasInstalled := FileExists(ExpandConstant('{app}\lumaleaf-installed.marker'));
-  if (CurStep = ssPostInstall) and (not WizardIsTaskSelected('openwith')) then
-    RemoveOwnedAssociation();
+  if CurStep = ssPostInstall then
+  begin
+    if WizardIsTaskSelected('openwith') then
+    begin
+      if OwnsAssociation() then
+        RemoveLegacyOpenWithCandidates();
+    end
+    else
+      RemoveOwnedAssociation();
+  end;
 end;
 
 function InitializeUninstall(): Boolean;

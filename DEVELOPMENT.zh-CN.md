@@ -46,8 +46,8 @@ flutter build windows --release
 | `lib/src/ui/viewer_theme.dart` / `viewer_widgets.dart` | Ink/aurora token、浅/深主题、焦点/按下基础控件、对话框外壳辅助。 |
 | `lib/src/perf_trace.dart` | 可选本地发布验证计时日志，只有设置 `LUMALEAF_VIEWER_PERF_LOG` 才启用。没有遥测。 |
 | `windows/installer/` | Inno Setup 脚本 `viewer.iss`、固定校验的编译器引导 `build.ps1`、静态契约 `verify_template.py`、隔离关联测试 `test-association.ps1`、生命周期测试 `test.ps1` 与安装标记。 |
-| `windows/runner/resources/` / `docs/brand/` | 内嵌应用图标（`app_icon.ico`）、图片文档图标（`image_document.ico`/`.svg`）、应用身份矢量源（`viewer-icon.svg`）、渲染母版与深浅底尺寸对照表。 |
-| `tools/make_icon.py` / `tools/package_windows.ps1` | 开发者图标渲染/导出工具（ImageMagick + Pillow）与共用的便携 ZIP、安装器、校验值打包脚本。 |
+| `windows/runner/resources/` / `docs/brand/` | 内嵌应用图标（`app_icon.ico`）；通用 IMG 回退与四枚按格式区分的文档图标（`image_document*.ico`/`.svg`）；应用身份矢量源（`viewer-icon.svg`）；渲染母版与深浅底尺寸对照表。 |
+| `tools/make_icon.py` / `tools/package_windows.ps1` | 开发者图标渲染/导出工具（Pillow 加 ImageMagick 或 Chromium 内核浏览器）与共用的便携 ZIP、安装器、校验值打包脚本。 |
 | `test/` | 真实 SDK 集成测试与确定性的 fake worker widget/单元测试。见[测试](#测试与验证范围)。 |
 
 旧首页、标签控制器、常驻编辑侧栏与 `chrome.dart` 已随重构删除。这一代没有最近文件或标签恢复的状态/UI 路径，也不迁移或显示旧最近记录。
@@ -112,7 +112,7 @@ flutter build windows --release
 - `main.dart` 用 `window_manager` 的 `TitleBarStyle.hidden`；`ViewerTopBar` 自绘应用窗口控件并调用原生窗口动作。标题背景处理拖动、双击最大化/还原与弹出系统菜单，上方按钮不抢这些手势。客户区内薄薄一圈 `_ResizeHandle` 叠层调用原生边缘缩放；原生边框也保留正常 Windows 缩放。
 - `windows/runner/main.cpp` 以“LumaLeaf Viewer”创建 1280 × 820 原生窗口。Flutter 侧配置同样初始尺寸、900 × 600 最小、居中、隐藏标题栏及匹配外壳的背景色。`ViewerScreen` 是 `WindowListener`；`setPreventClose(true)` 把关闭请求交给未导出确认，允许关闭后再释放阻止标志。最大化/取消最大化/还原事件更新窗口按钮字形。
 - F11 是**应用内专注**（Flutter 外壳自己隐藏/覆盖控件），不切换系统独占全屏窗口样式。自动隐藏底栏在指针接近下沿或键盘遍历时作为叠层出现，不改变画布大小。
-- 主窗口使用设计的 aurora-teal Viewer 图标与来自 `windows/runner/Runner.rc` 的产品元数据；`IDI_APP_ICON` 为 101，`IDI_IMAGE_DOCUMENT` 为 102（安装器以 `-102` 选用内嵌的 `image_document.ico` 作为关联文档图标）。版本值来自 `pubspec.yaml`（安装器/图标更新版为 `0.1.1`）。原生引擎由 CMake/安装步骤随附；见下一节。0.1.1 只配置 Windows；Dart 状态/画布单元可在其他宿主测试，但外壳、选择器、拖放、安装器与打包按 Windows 接线。
+- 主窗口使用设计的 aurora-teal Viewer 图标与来自 `windows/runner/Runner.rc` 的产品元数据；`IDI_APP_ICON` 为 101，`IDI_IMAGE_DOCUMENT` 为通用旧版 IMG 回退 102，`IDI_IMAGE_DOCUMENT_PNG`/`_JPG`/`_QWIR`/`_QWB` 为 103–106（各格式 ProgID 的 `DefaultIcon` 选用对应内嵌图标）。版本值来自 `pubspec.yaml`（`0.1.2`）。原生引擎由 CMake/安装步骤随附；见下一节。目前只配置 Windows；Dart 状态/画布单元可在其他宿主测试，但外壳、选择器、拖放、安装器与打包按 Windows 接线。
 
 ## 原生引擎与 DLL
 
@@ -151,8 +151,8 @@ SDK 的 `examples/dart` 是 CLI，不提供 Viewer 的 worker 生命周期、DPI
 
 ```powershell
 flutter build windows --release
-./windows/installer/build.ps1 -Version v0.1.1 -SourceDir 'build\windows\x64\runner\Release' -OutputDir 'dist'
-./tools/package_windows.ps1 -PayloadDir 'build\windows\x64\runner\Release' -OutputDir 'dist' -InstallerPath 'dist\LumaLeaf-Viewer-v0.1.1-windows-x64-setup.exe'
+./windows/installer/build.ps1 -Version v0.1.2 -SourceDir 'build\windows\x64\runner\Release' -OutputDir 'dist'
+./tools/package_windows.ps1 -PayloadDir 'build\windows\x64\runner\Release' -OutputDir 'dist' -InstallerPath 'dist\LumaLeaf-Viewer-v0.1.2-windows-x64-setup.exe'
 ```
 
 它从 `pubspec.yaml` 读取版本，拒绝缺少 exe、AOT `app.so`、Quirewise DLL、SDK 许可或 Flutter 声明的载荷，也拒绝 `.pdb`、`.log`、`.zip`、本地状态、安装标记或 `.agent` 文件；生成 `dist\LumaLeaf-Viewer-v<version>-windows-x64-portable.zip`，校验可选安装器文件名并把两个 SHA-256 行写入 `dist\SHA256SUMS.txt`，存在 `GITHUB_OUTPUT` 时输出步骤结果。
@@ -162,41 +162,42 @@ flutter build windows --release
 `windows/installer/viewer.iss` 沿用 Reader 的安装器模式：用固定并经校验的编译器编译 Inno Setup 6.7.4；`PrivilegesRequired=lowest`、x64 兼容、Windows 10+、默认安装到 `%LOCALAPPDATA%\Programs\LumaLeaf Viewer`、英文与简体中文提示、开始菜单快捷方式、可选桌面快捷方式以及默认勾选的 `openwith` 任务。构建命令：
 
 ```powershell
-./windows/installer/build.ps1 -Version v0.1.1 -SourceDir 'build\windows\x64\runner\Release' -OutputDir 'dist'
+./windows/installer/build.ps1 -Version v0.1.2 -SourceDir 'build\windows\x64\runner\Release' -OutputDir 'dist'
 ```
 
 安装 EXE、安装后的 Viewer exe、卸载程序与程序图标尚未签名；测试安装使用同一二进制契约而不改动真实默认应用。编译器在构建前校验 Release exe 的 `ProductVersion` 等于请求的数字版本。生成的安装器为 `dist\LumaLeaf-Viewer-v<version>-windows-x64-setup.exe`；`-TestBuild -TestAppId ... -TestTag ...` 生成不带快捷方式/启动入口、使用自定义 AppId 与临时注册根目录的测试安装器。
 
-可选的 `openwith` 任务为 `lib/src/browser/directory_scope.dart` 中 `isSupportedOpenExtension` 所列五个扩展（`.png`、`.jpg`、`.jpeg`、`.qwir`、`.qwb`）注册同一个稳定 ProgID `LumaLeaf.Viewer.Image`。它为每个扩展的 `HKCU\Software\Classes\<ext>\OpenWithProgids` 添加值，并写带引号的 `"%1"` 打开命令与 `-102` 内嵌图片文档图标、`RegisteredApplications\LumaLeaf Viewer` → `Software\LumaLeaf\Viewer\Capabilities`，以及其中逐扩展的 `FileAssociations`。它从不写扩展名默认值、`Explorer\FileExts\…\UserChoice` 或其他应用的 ProgID。完成页的 `ms-settings:defaultapps` 链接默认不勾选，只在安装后显示，静默安装跳过。卸载或取消任务重装时，只有 `Capabilities\InstallPath` 仍等于自身安装目录才移除 Viewer 自己的注册；位于别处的新副本与第三方“打开方式”值会保留。完整注册表表见[隐私说明](PRIVACY.zh-CN.md)。
+可选的 `openwith` 任务为 `lib/src/browser/directory_scope.dart` 中 `isSupportedOpenExtension` 所列五个扩展（`.png`、`.jpg`、`.jpeg`、`.qwir`、`.qwb`）各注册一个按格式区分的 ProgID：`.png` → `LumaLeaf.Viewer.PNG`（`-103`），`.jpg`/`.jpeg` → `LumaLeaf.Viewer.JPEG`（`-104`），`.qwir` → `LumaLeaf.Viewer.QWIR`（`-105`），`.qwb` → `LumaLeaf.Viewer.QWB`（`-106`）。每个 ProgID 都有带引号的 `"%1"` 打开命令、友好类型名称和各自的内嵌文档图标；同一映射写入每个扩展的 `HKCU\Software\Classes\<ext>\OpenWithProgids`，以及 `RegisteredApplications\LumaLeaf Viewer` → `Software\LumaLeaf\Viewer\Capabilities` 的 `FileAssociations`。旧的 `LumaLeaf.Viewer.Image` ProgID 继续以 `-102` 通用 IMG 图标注册，使 v0.1.1 下已选的默认应用继续可用；仅当此安装仍拥有注册时，升级会从五个 `OpenWithProgids` 列表中移除旧值，不再把它作为候选提供。它从不写扩展名默认值、`Explorer\FileExts\…\UserChoice` 或其他应用的 ProgID。完成页的 `ms-settings:defaultapps` 链接默认不勾选，只在安装后显示，静默安装跳过。卸载或取消任务重装时，只有 `Capabilities\InstallPath` 仍等于自身安装目录才移除 Viewer 自己的注册；位于别处的新副本与第三方“打开方式”值会保留。完整注册表表见[隐私说明](PRIVACY.zh-CN.md)。
 
 打包前验证：
 
 ```powershell
 python windows/installer/verify_template.py
-./windows/installer/test-association.ps1 -SourceDir 'build\windows\x64\runner\Release' -Version 0.1.1
+./windows/installer/test-association.ps1 -SourceDir 'build\windows\x64\runner\Release' -Version 0.1.2
 ./windows/installer/test.ps1 -OldSourceDir '<older release payload>' -NewSourceDir 'build\windows\x64\runner\Release'
 ```
 
-`verify_template.py` 检查隔离/生产注册根、每个受支持扩展的 OpenWithProgids/FileAssociations 条目、内嵌图片文档图标资源、可选且静默安全的完成页链接、所有权感知清理与拒绝降级。`test-association.ps1` 在一次性 `HKCU\Software\LumaLeaf\ViewerIsolatedTest` 根目录下安装隔离测试构建，验证全新注册、升级所有权交接、旧副本卸载、撤销注册、恢复与卸载，并保留第三方值与真实关联状态。`test.ps1` 验证安装、静默升级（例如已发布的 0.1.0 → 0.1.1）、修复、拒绝降级（退出码 7）与卸载保留无关文件。这些测试都不写真实默认应用选择，也不启动已安装应用。`-TestBuild` 日志留在被忽略的 `build/installer-qa/`。
+`verify_template.py` 检查隔离/生产注册根、逐格式的精确注册契约（友好名称、带引号的命令、互不相同的图标资源、OpenWithProgids 与 FileAssociations 映射）、旧 ProgID 保留但不再作为候选、每个 ICO 的帧尺寸与已批准的辅助色渐变、可选且静默安全的完成页链接、所有权感知清理与拒绝降级。`test-association.ps1` 在一次性 `HKCU\Software\LumaLeaf\ViewerIsolatedTest` 根目录下安装隔离测试构建，验证接管预置的 v0.1.1 注册（移除旧候选、保留旧 ProgID 与第三方值）、全新逐格式注册、升级所有权交接、旧副本卸载、撤销注册、恢复、全新安装与卸载，并保留第三方值与真实关联状态。`test.ps1` 验证安装、静默升级（例如已发布的 v0.1.1 → v0.1.2）、修复、拒绝降级（退出码 7）与卸载保留无关文件。这些测试都不写真实默认应用选择，也不启动已安装应用。`-TestBuild` 日志留在被忽略的 `build/installer-qa/`。
 
 ### Viewer 图标与文档图标
 
-v0.1.1 的身份设计不是给 Reader 折叶换色：`docs/brand/viewer-icon.svg` 绘制深色 aurora-teal 圆角方形，其中 LumaLeaf 折叶包含阳光照耀的山脊风景；`windows/runner/resources/image_document.svg` 绘制配套的白色折角纸张，包含同一折叶与 aurora-teal `IMG` 标签。`Runner.rc` 把 `app_icon.ico` 编为资源 101、`image_document.ico` 编为资源 102；Windows 安装器以 `app_icon.ico` 作为安装图标并把 `-102` 注册为关联文档图标。
+Viewer 的身份仍是设计的 aurora-teal 圆角方形与托着阳光山脊的 LumaLeaf 折叶（`docs/brand/viewer-icon.svg`）。`windows/runner/resources/` 下的五枚文档母版在同一折叶与白色折角纸基础上分支：`image_document.svg`/`.ico` 是通用旧版 IMG 回退（资源 102），`image_document_png.svg`、`image_document_jpg.svg`、`image_document_qwir.svg`、`image_document_qwb.svg` 是嵌入为资源 103–106 的按格式图标。它们保留共同的纸张与折叶造型，各自带格式字母与辅助色带：PNG 极光青 `#0E9C84` → `#06685E`（折面 `#B4F3E4`）、JPG 日光金 `#B26A10` → `#8A4E08`（`#FFE2A6`）、QWIR 钴蓝 `#2562DA` → `#1B47A8`（`#BFD9FF`）、QWB 星云紫 `#6A4FD0` → `#4E33A8`（`#D8CCFF`）。Windows 安装器以 `app_icon.ico` 作为安装图标，并为每个 ProgID 的 `DefaultIcon` 选用对应格式资源。
 
-从 SVG 母版重新生成全部栅格/ICO 派生资产（开发者工具；需要 Pillow、带 RSVG 的 ImageMagick 7 与 Windows Segoe UI 字体显示 `IMG`）：
+从 SVG 母版重新生成派生栅格/ICO 资产（开发者工具；需要 Pillow，以及带 RSVG 的 ImageMagick 7 或本机 Chrome/Edge，另需 Segoe UI 显示文档字母）：
 
 ```powershell
 python tools/make_icon.py
+python tools/make_icon.py --documents-only
 ```
 
-脚本渲染 `docs/brand/viewer-icon-1024.png`、`docs/brand/viewer-document-1024.png`、多尺寸 `app_icon.ico`/`image_document.ico`、`assets/viewer.png`（README/应用标识）以及深浅底对照表 `docs/brand/viewer-icon-sizes.png` 与 `image-document-sizes.png`。请在深、浅底上检查 16/20/24/32/40/48/64/96/128/256 px。旧的 `tools/icon/render_icon_test.dart` 折叶渲染器已移除，避免覆盖新设计身份。应用构建/CI 不需要 ImageMagick。
+脚本渲染 `docs/brand/viewer-icon-1024.png` 与文档母版（通用回退为 `viewer-document-1024.png`，按格式为 `viewer-document-{png,jpg,qwir,qwb}-1024.png`），写出多尺寸 `app_icon.ico`/`image_document*.ico`、`assets/viewer.png`（README/应用标识）以及深浅底对照表 `viewer-icon-sizes.png`、`image-document-sizes.png`、`image-document-{png,jpg,qwir,qwb}-sizes.png`。`--documents-only` 不改动应用图标输出。请在深、浅底上检查 16/20/24/32/40/48/64/96/128/256 px。旧的 `tools/icon/render_icon_test.dart` 折叶渲染器已移除，避免覆盖新设计身份。应用构建/CI 不需要 ImageMagick 或浏览器。
 
 ## GitHub Actions CI/CD
 
 - **CI — `.github/workflows/ci.yml`。** 在推送到 `main`、面向 `main` 的拉取请求与手动触发时运行。在 `windows-latest` 上不保留凭据地检出仓库，执行本地 `.github/actions/build-windows` 复合 action（固定 Flutter 3.41.8 stable、`pub get`、`analyze --no-fatal-infos`、全部真实 SDK/单元/widget 测试、Release 构建、安装器构建、静态模板与隔离关联检查、共用打包脚本），再将便携 ZIP、安装器与 `SHA256SUMS.txt` 作为保留 14 天的 workflow 产物上传。它只有 `contents: read`，不使用仓库密钥、签名证书或发布权限。README 的 CI 徽章指向此工作流。CI 尚未自动化需要下载旧载荷的旧版安装/升级生命周期测试；发布前请在本地运行 `windows/installer/test.ps1`，并在 CI 中保留 `test-association.ps1`。
-- **发行草稿 — `.github/workflows/release-draft.yml`。** 手动派发并填写已存在标签（如 `v0.1.1`）。`dry_run` 默认 `true`：使用工作流所在修订，验证远端标签存在且与 `pubspec.yaml` 版本一致，再执行同一构建/测试/打包 action，不接触 GitHub Releases。设为 `dry_run: false` 时改为检出该不可变标签，要求 `docs/releases/<tag>.md` 已有中英文审阅说明，并使用工作流短期 `GITHUB_TOKEN` 创建或刷新带 ZIP、安装程序与校验文件的**草稿**发行；拒绝修改已发布版本。自动追加的资产段落列出每个生成文件的名字、字节数和 SHA-256。维护者复核两种语言、资产、签名状态与校验值后，在 GitHub Releases 手动发布草稿；这保留人工批准门禁，也避免静默替换已发布文件。准备后续正式版时，更新 `pubspec.yaml` 版本、编写 `docs/releases/v<version>.md`、给已测试提交打标签，再派发工作流。
+- **发行草稿 — `.github/workflows/release-draft.yml`。** 手动派发并填写已存在标签（如 `v0.1.2`），例如 `gh workflow run release-draft.yml --ref main -f tag=v0.1.2 -f dry_run=false`。`dry_run` 默认 `true`：使用工作流所在修订，验证远端标签存在且与 `pubspec.yaml` 版本一致，再执行同一构建/测试/打包 action，不接触 GitHub Releases。设为 `dry_run: false` 时改为检出该不可变标签，要求 `docs/releases/<tag>.md` 已有中英文审阅说明，并使用工作流短期 `GITHUB_TOKEN` 创建或刷新带 ZIP、安装程序与校验文件的**草稿**发行；拒绝修改已发布版本。自动追加的资产段落列出每个生成文件的名字、字节数和 SHA-256。维护者复核两种语言、资产、签名状态与校验值后，在 GitHub Releases 手动发布草稿；这保留人工批准门禁，也避免静默替换已发布文件。准备后续正式版时，更新 `pubspec.yaml` 版本、编写 `docs/releases/v<version>.md`、给已测试提交打标签，再派发工作流。
 - **依赖 — `.github/dependabot.yml`。** 每周创建 GitHub Actions 更新 PR，并把 action pin 更新合组。第三方 action 固定到完整提交 SHA 并注明版本（`actions/checkout`、`subosito/flutter-action`、`actions/upload-artifact`）；第一方复合 action 与打包脚本取自当前检出的提交。Dependabot PR 仍须通过 CI 与审阅。它不改动 Dart Git 依赖，后者的精确修订仍由 `pubspec.yaml`/`pubspec.lock` 管理。
-- **产物与发行说明归档。** `docs/releases/v0.1.0.md` 归档首个正式版；`docs/releases/v0.1.1.md` 覆盖安装器、文件关联与新图标身份。`docs/releases/README.md` 规定双语说明约定。新发行说明应写明变化、升级方法、限制与签名状态，不硬编码摘要；工作流会生成确切的 ZIP/安装器校验段落。未来资产由 GitHub 托管 runner 构建，应核对该次发行附带的摘要，而不是假定等于本地构建。
+- **产物与发行说明归档。** `docs/releases/v0.1.0.md` 归档首个正式版；`docs/releases/v0.1.1.md` 覆盖安装器、文件关联与新图标身份；`docs/releases/v0.1.2.md` 覆盖四枚按格式区分的文档图标、逐格式 ProgID 注册与 v0.1.1 升级路径。`docs/releases/README.md` 规定双语说明约定。新发行说明应写明变化、升级方法、限制与签名状态，不硬编码摘要；工作流会生成确切的 ZIP/安装器校验段落。未来资产由 GitHub 托管 runner 构建，应核对该次发行附带的摘要，而不是假定等于本地构建。
 - **自动化边界。** CI 验证构建、测试与打包；它不做代码签名、不发布正式版、不启动原生桌面交互会话，也不能替代 Windows 外壳人工审阅。本仓库不含签名证书或密钥。工作流创建的发行草稿在维护者批准前保持未发布；没有仅在推送标签时自动运行的工作流。
 
 ## 相关文档

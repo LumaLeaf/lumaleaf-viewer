@@ -54,6 +54,10 @@ END
 // remains consistent on all systems.
 IDI_APP_ICON            ICON                    "resources\\app_icon.ico"
 IDI_IMAGE_DOCUMENT      ICON                    "resources\\image_document.ico"
+IDI_IMAGE_DOCUMENT_PNG  ICON                    "resources\\image_document_png.ico"
+IDI_IMAGE_DOCUMENT_JPG  ICON                    "resources\\image_document_jpg.ico"
+IDI_IMAGE_DOCUMENT_QWIR ICON                    "resources\\image_document_qwir.ico"
+IDI_IMAGE_DOCUMENT_QWB  ICON                    "resources\\image_document_qwb.ico"
 
 
 /////////////////////////////////////////////////////////////////////////////

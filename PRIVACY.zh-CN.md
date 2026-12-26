@@ -2,30 +2,39 @@
 
 简体中文 · [English](PRIVACY.md) · [Viewer](README.zh-CN.md)
 
-LumaLeaf Viewer 0.1.1 在你的电脑上打开并编辑图片。它不需要账户，不发起网络请求。LumaLeaf 不会从应用收到图片、缩略图、文件名、路径、使用事件或崩溃报告。应用中没有统计/遥测、分析 SDK、广告标识、远程图片获取器、更新检查器或云服务。
+LumaLeaf Viewer 0.1.2 在你的电脑上打开并编辑图片。它不需要账户，不发起网络请求。LumaLeaf 不会从应用收到图片、缩略图、文件名、路径、使用事件或崩溃报告。应用中没有统计/遥测、分析 SDK、广告标识、远程图片获取器、更新检查器或云服务。
 
 ## 你电脑上的文件
 
 - **打开的文件只读。** 文件在本地读入内存并解码。Viewer 从不以写入方式打开源路径。旋转、裁剪、缩放、灰度、复制、撤销与原图对比只改变当前内存中的编辑会话。`R` 的临时查看旋转、缩放与平移不会改动文件，也不写入磁盘。
 - **导出的是新副本。** 只有你在对话框中选择格式与保存位置后，Viewer 才写入。它拒绝打开的原件路径；若你选择另一个已存在文件，标准 Windows 保存对话框会先确认是否替换。Viewer 先编码，必要时创建目标目录，写同目录的 `…<pid>.lumaleaf.tmp` 临时文件并刷新，再改名到目标。失败时移除临时文件；原件与内存中的编辑都不会丢弃。副本不会写回原件。
-- **窗口标题。** Windows 按你的正常 Windows 配置在 Viewer 窗口标题/任务栏显示当前文件名称。Viewer 不会把它发送到任何地方。0.1.1 界面没有复制到剪贴板、上传或分享动作。
+- **窗口标题。** Windows 按你的正常 Windows 配置在 Viewer 窗口标题/任务栏显示当前文件名称。Viewer 不会把它发送到任何地方。0.1.2 界面没有复制到剪贴板、上传或分享动作。
 
 ## 安装程序、快捷方式与文件关联
 
-v0.1.1 提供两种形式。**便携 ZIP** 不写入注册表关联，也不安装快捷方式。可选的**按用户安装程序**把文件安装到 `%LOCALAPPDATA%\Programs\LumaLeaf Viewer`（或你选择的文件夹），从不请求管理员权限。
+v0.1.2 提供两种形式。**便携 ZIP** 不写入注册表关联，也不安装快捷方式。可选的**按用户安装程序**把文件安装到 `%LOCALAPPDATA%\Programs\LumaLeaf Viewer`（或你选择的文件夹），从不请求管理员权限。
 
 - **快捷方式与卸载程序。** 向导默认创建指向已安装 `lumaleaf_viewer.exe` 的开始菜单快捷方式，可选桌面快捷方式。Inno Setup 创建 `unins000.exe` 与标准按用户卸载信息，使 Windows 设置 → 已安装的应用可以移除程序。快捷方式与卸载程序只引用已安装的程序文件。
 - **可选的“打开方式”注册。** 若选择 `openwith` 任务（交互安装中默认勾选），安装程序写入以下 HKCU 值，使受支持文档出现在 Windows 的打开方式菜单。它不写文件扩展名默认值、`Explorer\FileExts\…\UserChoice` 或其他应用的 ProgID：
 
   | HKCU 位置 | Viewer 写入的值 |
   |---|---|
-  | `Software\Classes\LumaLeaf.Viewer.Image` | 默认值 `Image document`；`DefaultIcon` = `"<安装目录>\lumaleaf_viewer.exe",-102`（内嵌图片文档图标）；`shell\open\command` = `"<安装目录>\lumaleaf_viewer.exe" "%1"` |
-  | `Software\Classes\.png\OpenWithProgids`、`.jpg`、`.jpeg`、`.qwir`、`.qwb` | 每个扩展的 `OpenWithProgids` 列表中加入名称为 `LumaLeaf.Viewer.Image`、数据为空字符串的值 |
+  | `Software\Classes\LumaLeaf.Viewer.PNG` | 默认值 `PNG image`；`DefaultIcon` = `"<安装目录>\lumaleaf_viewer.exe",-103`（极光青 PNG 纸张图标）；`shell\open\command` = `"<安装目录>\lumaleaf_viewer.exe" "%1"` |
+  | `Software\Classes\LumaLeaf.Viewer.JPEG` | 默认值 `JPG image`；`DefaultIcon` = `"<安装目录>\lumaleaf_viewer.exe",-104`（日光金 JPG 纸张图标）；同一打开命令 |
+  | `Software\Classes\LumaLeaf.Viewer.QWIR` | 默认值 `QWIR project`；`DefaultIcon` = `"<安装目录>\lumaleaf_viewer.exe",-105`（钴蓝 QWIR 纸张图标）；同一打开命令 |
+  | `Software\Classes\LumaLeaf.Viewer.QWB` | 默认值 `QWB project`；`DefaultIcon` = `"<安装目录>\lumaleaf_viewer.exe",-106`（星云紫 QWB 纸张图标）；同一打开命令 |
+  | `Software\Classes\LumaLeaf.Viewer.Image` | 为 v0.1.1 及更早版本已选的默认应用保留的旧 ProgID：默认值 `Image document`；`DefaultIcon` = `"<安装目录>\lumaleaf_viewer.exe",-102`（通用 IMG 纸张图标）；同一打开命令 |
+  | `Software\Classes\.png\OpenWithProgids` | 数据为空字符串、名称为 `LumaLeaf.Viewer.PNG` 的值 |
+  | `Software\Classes\.jpg\OpenWithProgids`、`.jpeg` | 数据为空字符串、名称为 `LumaLeaf.Viewer.JPEG` 的值 |
+  | `Software\Classes\.qwir\OpenWithProgids` | 数据为空字符串、名称为 `LumaLeaf.Viewer.QWIR` 的值 |
+  | `Software\Classes\.qwb\OpenWithProgids` | 数据为空字符串、名称为 `LumaLeaf.Viewer.QWB` 的值 |
   | `Software\RegisteredApplications` | `LumaLeaf Viewer` = `Software\LumaLeaf\Viewer\Capabilities` |
-  | `Software\LumaLeaf\Viewer\Capabilities` | `ApplicationName`、`ApplicationDescription`、`ApplicationIcon`、`InstallPath`，以及把五种扩展映射到 `LumaLeaf.Viewer.Image` 的 `FileAssociations` |
+  | `Software\LumaLeaf\Viewer\Capabilities` | `ApplicationName`、`ApplicationDescription`、`ApplicationIcon`、`InstallPath`，以及把 `.png` → `LumaLeaf.Viewer.PNG`、`.jpg` 与 `.jpeg` → `LumaLeaf.Viewer.JPEG`、`.qwir` → `LumaLeaf.Viewer.QWIR`、`.qwb` → `LumaLeaf.Viewer.QWB` 的 `FileAssociations` |
 
   Windows 仍决定用哪个应用打开文件，并可能向你确认。安装程序绝不改变默认应用。完成页可选打开 `ms-settings:defaultapps` 让你手动选择；该项默认不勾选，静默安装从不运行。
-- **带所有权的清理。** 不勾选 `openwith` 重装会撤销 Viewer 自己的注册。卸载程序先把记录的 `InstallPath` 与自己的目录比较；仅当此安装仍拥有注册时才移除 Viewer 的条目，安装在其他目录的新副本会保留其注册。清理只删除每个 `OpenWithProgids` 列表中属于 Viewer 的具名值，不删除整个键，因此第三方“打开方式”项保留。卸载保留你的图片文件、偏好与已有 Windows 默认选择。若 Viewer 当前是某个默认应用，交互安装/卸载会说明 Windows 在另一应用接管前将无法使用该关联并先询问；静默安装按传入的 `/MERGETASKS` 执行且不显示提示。
+
+  从 v0.1.1 升级时，仅当此安装仍拥有注册，安装程序才会从五个 `OpenWithProgids` 列表中移除 Viewer 自己的旧 `LumaLeaf.Viewer.Image` 值。旧 ProgID 键与仍指向它的 Explorer 默认选择都会保留，所以已有的默认设置继续可以打开文件，并保持通用 IMG 图标，直到你在 Windows 里为该格式重新选择 Viewer。
+- **带所有权的清理。** 不勾选 `openwith` 重装会撤销 Viewer 自己的注册。卸载程序先把记录的 `InstallPath` 与自己的目录比较；仅当此安装仍拥有注册时才移除 Viewer 的条目，安装在其他目录的新副本会保留其注册。清理只删除每个 `OpenWithProgids` 列表中属于 Viewer 的具名值（含各格式 ProgID 与旧 ProgID），不删除整个键，因此第三方“打开方式”项保留。卸载保留你的图片文件、偏好与已有 Windows 默认选择。若 Viewer 当前是某个默认应用，交互安装/卸载会说明 Windows 在另一应用接管前将无法使用该关联并先询问；静默安装按传入的 `/MERGETASKS` 执行且不显示提示。
 - **签名。** 安装程序与安装后的 Viewer 可执行文件均未签名。Windows 可能显示发布者确认。SHA-256 只核对下载文件完整性，不是签名。
 
 ## 同目录邻居、缩略图与预取
@@ -72,4 +81,4 @@ Flutter、LumaLeaf Design 以及插件 `window_manager`、`file_selector`、`des
 
 ## 变更
 
-本说明适用于 LumaLeaf Viewer 0.1.1 正式版。若后续变更影响保存的数据、网络行为或分享，必须在同一变更中更新本文档与英文对应版本。
+本说明适用于 LumaLeaf Viewer 0.1.2 正式版。若后续变更影响保存的数据、网络行为或分享，必须在同一变更中更新本文档与英文对应版本。
