@@ -32,7 +32,7 @@ flutter build windows --release
 | `lib/src/browser/image_cache.dart` | `BrowserImageRecord`（路径、`ui.Image`、快照、字节估计）与同时受字节预算/项数限制的 LRU；通过 `ImmutableBuffer` / `ImageDescriptor.raw` 把 RGBA 解码为 `ui.Image`。 |
 | `lib/src/browser/thumbnail_controller.dart` | `ThumbnailProvider` 适配；惰性注册已挂载图块；当前优先的微任务合批；默认 32 MiB / 128 项 LRU；区分收起停止 worker 与重置/释放。 |
 | `lib/src/engine/browser_engine.dart` | worker 协议 wire 类型（`BrowserFrameData`、帧解码辅助）、`BrowserEngine` 与预取监听接口。 |
-| `lib/src/engine/browser_service.dart` / `browser_worker.dart` | Isolate 客户端与原生 worker。一个可复用 runtime；每张图解码后立即关闭工程/快照；latest-wins 请求；显式路径/SDK 错误；关闭/终止超时。 |
+| `lib/src/engine/browser_service.dart` / `browser_worker.dart` / `browse_source.dart` | 浏览隔离线程与 SDK 视图。仅保留当前多帧输入，普通图片不创建编辑工程。QWIR/QWB 快照在渲染后关闭。 |
 | `lib/src/engine/thumbnail_provider.dart` | 使用真实 SDK 的本地缩略图 worker；缩小到指定最大边；返回紧凑 RGBA/不透明度元数据；显式关闭。 |
 | `lib/src/engine/viewer_worker.dart` / `real_engine.dart` | 独立编辑会话原生 worker 与 FFI 后端（`IsolateViewerBackend`、`ViewerDocument` 操作）。同一个真实 SDK，与浏览隔离。 |
 | `lib/src/state/canvas_controller.dart` | 物理像素缩放与视口状态：适应/不放大、DPI 感知的实际 100%、逻辑视图、归一化中心、指针锚定缩放、平移限制、四分之一转、保存视图、对数滑块映射。 |
@@ -58,7 +58,7 @@ flutter build windows --release
 2. `BrowserSession.openPaths` 立即调用 `engine.decodeLatest`。返回帧含有真实 worker 的元数据、诊断与 RGBA 字节；`decodeRgbaToImage` 通过 Flutter 原始图像描述符把它转为 `ui.Image`。只有首帧解码、提交并挂到画布之后，会话才对**单张普通栅格**启动可选本地邻居列表。显式选择保持不变；工程不自动扩展。
 3. 屏幕监听器是消费已提交帧的唯一位置：它恢复该组内存中的 `StoredView`/临时四分之一转，否则适应，调用 `ImageCanvas` 控制器，并一起更新标题/尺寸/序号。它绝不显示中间帧或未提交目标的数量。
 4. `ImageCanvas` 布局后把逻辑尺寸与 `MediaQuery.devicePixelRatio` 告诉控制器。控制器以物理显示像素每源像素保存 zoom；`imageRect` 吸附到物理像素。绘制器先画中性底板，再只在透明图片矩形内画棋盘/衬底，再按四分之一转归一化与合适的最近/平滑采样绘制图片。绘制器包在 `ClipRect` 中，外层 `Stack` 也硬边裁剪，所以放大图片绝不会画到顶部栏、底栏或缩略图条上。
-5. 导航请求更新待定索引与令牌。`IsolateBrowserEngine.decodeLatest` 会以 `null` 完成旧的客户端等待；worker 请求邮箱只保留最新的排队解码。过时结果不提交，其工程/快照在 `finally` 关闭。已在执行的原生解码可以完成，结果之后可能被丢弃。生产浏览 worker 不接收预取任务。
+5. `openInputPath` 按位置读取文件。浏览线程估算页面尺寸，通过 `ImageView.path` 查询解码方式，用单个原生执行器提交可取消任务。每个浏览上下文共享 256 MiB 原生预算，解码、工作、输出缓冲区各限 64 MiB。缩略图上下文单独使用 128 MiB 预算。Flutter 纹理、Dart 副本和部分编解码临时分配不计入这些预算。超过 800 万像素或单边超过 8,192 像素的静态图与页面先显示长边 2,048 像素的预览。操作停止 65 毫秒后，画布按可见区域请求细节，最高为原始分辨率，并使用 SDK 视图缓存。当前视图继续用于局部读取、动画和翻页。大图缩略图使用缩放视图。
 6. 可选预取 worker（`BrowserSession.spawnPrefetchEngine` 提供的另一个 `IsolateBrowserEngine`）在 180 ms 防抖后最多接收紧邻的前后各一张安全栅格目标。返回的 RGBA 在主 isolate 转为 `ui.Image` 并放入同一有界 LRU。切换组/请求代次会发送空目标并忽略迟到结果。这是性能取舍，不是正确性的前提；没有注入工厂时 `prefetchEnabled` 默认 false。
 7. 释放/关闭时使待定令牌失效，释放当前与缓存 `ui.Image`，清空排队目标，并在超时内等待/终止 worker。`BrowserSession` 不保留打开的原生工程；可复用 runtime 只是优化。
 
@@ -101,8 +101,8 @@ flutter build windows --release
 | `test/browser_session_test.dart` / `thumbnail_controller_test.dart` | 立即首帧、固定选择、latest-wins、失败遍历、旧帧保留/重试、LRU 命中不重解码、释放/dispose、独立预取引擎、缩略图合批/淘汰/重载/worker 关闭。 |
 | `test/directory_scope_test.dart` | 自然排序、栅格候选规则、云目录/UNC 拒绝与真实临时目录、工程不扩展、序列不变量。 |
 | `test/crop_geometry_test.dart` / `models_test.dart` | 裁剪手柄/限制/映射；尺寸、缩放/字节格式化、路径/快照/诊断 wire 映射、异常消息。 |
-| `test/real_engine_test.dart` | **真实 DLL + worker：** ABI1/版本0.2.0/SHA/19 能力；透明 PNG、灰度重绑定、撤销、JPEG 透明度拒绝、EXIF 只诊断不应用、旋转/缩放/裁剪/撤销、PNG/JPEG/QWIR/QWB 往返、复制共享资源保存、不支持动画/16 位输入、关闭语义。 |
-| `test/real_browser_test.dart` | **真实浏览/缩略图 worker：** 样张元数据、真实临时目录自然序列与按需邻居、无效目标保留旧帧、QWIR 显式工程、EXIF 报告但不应用、有界缩略图 RGBA + 解码 `ui.Image`、真实编辑旋转与源字节保持。 |
+| `test/real_engine_test.dart` | **真实 DLL + worker：** ABI1/版本0.4.0/SHA/45 能力；透明 PNG、灰度重绑定、撤销、JPEG 透明度拒绝、EXIF 只诊断不应用、旋转/缩放/裁剪/撤销、PNG/JPEG/QWIR/QWB 往返、复制共享资源保存、编辑器拒绝动画和 16 位输入、关闭语义。 |
+| `test/real_browser_test.dart` | **真实浏览/缩略图 worker：** 样张元数据、真实临时目录自然序列与按需邻居、无效目标保留旧帧、QWIR 显式工程、EXIF 报告但不应用、有界缩略图 RGBA + 解码 `ui.Image`、真实编辑旋转与源字节保持。  核对 APNG/GIF/WebP 合成像素、TIFF 页面尺寸、有限循环、16 位 PNG 预览与只读状态。 |
 | `test/support/` | 确定性 fake 引擎/文档/邻居/缩略图提供器与 widget harness。Fake 只供测试；harness 用 `tester.runAsync` 推进真实异步片段，挂根 RepaintBoundary 供像素断言，不写用户偏好。 |
 
 添加需要真实 codec/文件工作的 widget 测试时请记住 `testWidgets` 使用 fake async：`RepaintBoundary.toImage`/真实 IO 放进 `tester.runAsync`，或使用同步临时目录清理；适当时用 `createTempSync`。不要在 fake async 测试体中 `await File.exists()` 只为了断言输出；导出已用真实异步推进后再用 `existsSync`/`lengthSync`。持久计时器（提示、边缘隐藏、预取防抖）必须由 widget/会话生命周期取消。
@@ -112,11 +112,11 @@ flutter build windows --release
 - `main.dart` 用 `window_manager` 的 `TitleBarStyle.hidden`；`ViewerTopBar` 自绘应用窗口控件并调用原生窗口动作。标题背景处理拖动、双击最大化/还原与弹出系统菜单，上方按钮不抢这些手势。客户区内薄薄一圈 `_ResizeHandle` 叠层调用原生边缘缩放；原生边框也保留正常 Windows 缩放。
 - `windows/runner/main.cpp` 以“LumaLeaf Viewer”创建 1280 × 820 原生窗口。Flutter 侧配置同样初始尺寸、900 × 600 最小、居中、隐藏标题栏及匹配外壳的背景色。`ViewerScreen` 是 `WindowListener`；`setPreventClose(true)` 把关闭请求交给未导出确认，允许关闭后再释放阻止标志。最大化/取消最大化/还原事件更新窗口按钮字形。
 - F11 是**应用内专注**（Flutter 外壳自己隐藏/覆盖控件），不切换系统独占全屏窗口样式。自动隐藏底栏在指针接近下沿或键盘遍历时作为叠层出现，不改变画布大小。
-- 主窗口使用设计的 aurora-teal Viewer 图标与来自 `windows/runner/Runner.rc` 的产品元数据；`IDI_APP_ICON` 为 101，`IDI_IMAGE_DOCUMENT` 为通用旧版 IMG 回退 102，`IDI_IMAGE_DOCUMENT_PNG`/`_JPG`/`_QWIR`/`_QWB` 为 103–106（各格式 ProgID 的 `DefaultIcon` 选用对应内嵌图标）。版本值来自 `pubspec.yaml`（`0.1.2`）。原生引擎由 CMake/安装步骤随附；见下一节。目前只配置 Windows；Dart 状态/画布单元可在其他宿主测试，但外壳、选择器、拖放、安装器与打包按 Windows 接线。
+- Windows 图标资源 101 为应用图标，102 为旧版 IMG，103–111 依次为 PNG、JPG、QWIR、QWB、APNG、GIF、WEBP、TIFF 和 BMP。
 
 ## 原生引擎与 DLL
 
-随附的 `third_party/quirewise/quirewise_image_sdk.dll` 是自包含 Windows x64 DLL（SHA-256 `899bc5a42026c41ad1cf22369bb615d515fc2967b11f1d8cb6c10b05199c986d`，仅导入 `KERNEL32.dll` 与 `msvcrt.dll`）。`QuirewiseImageRuntime.load` 校验 SHA-256 并在属性对话框显示它；测试断言 ABI 1、版本 0.2.0 与 19 项能力。准确的上游固定修订、构建工具链、CMake 选项与注意事项在 [third_party/quirewise/UPSTREAM.md](third_party/quirewise/UPSTREAM.md)。
+随附的 `third_party/quirewise/quirewise_image_sdk.dll` 是自包含 Windows x64 DLL（SHA-256 `5a18e2d904c9535f2705d18ab5d64621a8cb36a62c6033b73cbb283f2fd71e24`，仅导入 `KERNEL32.dll` 与 `msvcrt.dll`）。`QuirewiseImageRuntime.load` 计算 SHA-256 并在属性对话框显示它；测试断言 ABI 1、版本 0.4.0 与 45 项能力。准确的上游固定修订、发行包与限制在 [third_party/quirewise/UPSTREAM.md](third_party/quirewise/UPSTREAM.md)。
 
 要在 Windows 上使用 PATH 中的 MinGW-w64、CMake、Ninja 与 Git 从源码重建：
 
@@ -151,8 +151,8 @@ SDK 的 `examples/dart` 是 CLI，不提供 Viewer 的 worker 生命周期、DPI
 
 ```powershell
 flutter build windows --release
-./windows/installer/build.ps1 -Version v0.1.2 -SourceDir 'build\windows\x64\runner\Release' -OutputDir 'dist'
-./tools/package_windows.ps1 -PayloadDir 'build\windows\x64\runner\Release' -OutputDir 'dist' -InstallerPath 'dist\LumaLeaf-Viewer-v0.1.2-windows-x64-setup.exe'
+./windows/installer/build.ps1 -Version v0.1.4 -SourceDir 'build\windows\x64\runner\Release' -OutputDir 'dist'
+./tools/package_windows.ps1 -PayloadDir 'build\windows\x64\runner\Release' -OutputDir 'dist' -InstallerPath 'dist\LumaLeaf-Viewer-v0.1.4-windows-x64-setup.exe'
 ```
 
 它从 `pubspec.yaml` 读取版本，拒绝缺少 exe、AOT `app.so`、Quirewise DLL、SDK 许可或 Flutter 声明的载荷，也拒绝 `.pdb`、`.log`、`.zip`、本地状态、安装标记或 `.agent` 文件；生成 `dist\LumaLeaf-Viewer-v<version>-windows-x64-portable.zip`，校验可选安装器文件名并把两个 SHA-256 行写入 `dist\SHA256SUMS.txt`，存在 `GITHUB_OUTPUT` 时输出步骤结果。
@@ -162,18 +162,18 @@ flutter build windows --release
 `windows/installer/viewer.iss` 沿用 Reader 的安装器模式：用固定并经校验的编译器编译 Inno Setup 6.7.4；`PrivilegesRequired=lowest`、x64 兼容、Windows 10+、默认安装到 `%LOCALAPPDATA%\Programs\LumaLeaf Viewer`、英文与简体中文提示、开始菜单快捷方式、可选桌面快捷方式以及默认勾选的 `openwith` 任务。构建命令：
 
 ```powershell
-./windows/installer/build.ps1 -Version v0.1.2 -SourceDir 'build\windows\x64\runner\Release' -OutputDir 'dist'
+./windows/installer/build.ps1 -Version v0.1.4 -SourceDir 'build\windows\x64\runner\Release' -OutputDir 'dist'
 ```
 
 安装 EXE、安装后的 Viewer exe、卸载程序与程序图标尚未签名；测试安装使用同一二进制契约而不改动真实默认应用。编译器在构建前校验 Release exe 的 `ProductVersion` 等于请求的数字版本。生成的安装器为 `dist\LumaLeaf-Viewer-v<version>-windows-x64-setup.exe`；`-TestBuild -TestAppId ... -TestTag ...` 生成不带快捷方式/启动入口、使用自定义 AppId 与临时注册根目录的测试安装器。
 
-可选的 `openwith` 任务为 `lib/src/browser/directory_scope.dart` 中 `isSupportedOpenExtension` 所列五个扩展（`.png`、`.jpg`、`.jpeg`、`.qwir`、`.qwb`）各注册一个按格式区分的 ProgID：`.png` → `LumaLeaf.Viewer.PNG`（`-103`），`.jpg`/`.jpeg` → `LumaLeaf.Viewer.JPEG`（`-104`），`.qwir` → `LumaLeaf.Viewer.QWIR`（`-105`），`.qwb` → `LumaLeaf.Viewer.QWB`（`-106`）。每个 ProgID 都有带引号的 `"%1"` 打开命令、友好类型名称和各自的内嵌文档图标；同一映射写入每个扩展的 `HKCU\Software\Classes\<ext>\OpenWithProgids`，以及 `RegisteredApplications\LumaLeaf Viewer` → `Software\LumaLeaf\Viewer\Capabilities` 的 `FileAssociations`。旧的 `LumaLeaf.Viewer.Image` ProgID 继续以 `-102` 通用 IMG 图标注册，使 v0.1.1 下已选的默认应用继续可用；仅当此安装仍拥有注册时，升级会从五个 `OpenWithProgids` 列表中移除旧值，不再把它作为候选提供。它从不写扩展名默认值、`Explorer\FileExts\…\UserChoice` 或其他应用的 ProgID。完成页的 `ms-settings:defaultapps` 链接默认不勾选，只在安装后显示，静默安装跳过。卸载或取消任务重装时，只有 `Capabilities\InstallPath` 仍等于自身安装目录才移除 Viewer 自己的注册；位于别处的新副本与第三方“打开方式”值会保留。完整注册表表见[隐私说明](PRIVACY.zh-CN.md)。
+可选的 `openwith` 任务为 `isSupportedOpenExtension` 列出的十一个扩展名注册九个格式专用 ProgID。JPEG 与 TIFF 各对应两个扩展名。保留旧 IMG ProgID 以兼容旧默认设置。安装器不更改默认应用，也不写入 UserChoice。卸载与取消任务只清理当前安装拥有的注册。完整映射见[隐私说明](PRIVACY.zh-CN.md)。
 
 打包前验证：
 
 ```powershell
 python windows/installer/verify_template.py
-./windows/installer/test-association.ps1 -SourceDir 'build\windows\x64\runner\Release' -Version 0.1.2
+./windows/installer/test-association.ps1 -SourceDir 'build\windows\x64\runner\Release' -Version 0.1.4
 ./windows/installer/test.ps1 -OldSourceDir '<older release payload>' -NewSourceDir 'build\windows\x64\runner\Release'
 ```
 
@@ -181,7 +181,7 @@ python windows/installer/verify_template.py
 
 ### Viewer 图标与文档图标
 
-Viewer 的身份仍是设计的 aurora-teal 圆角方形与托着阳光山脊的 LumaLeaf 折叶（`docs/brand/viewer-icon.svg`）。`windows/runner/resources/` 下的五枚文档母版在同一折叶与白色折角纸基础上分支：`image_document.svg`/`.ico` 是通用旧版 IMG 回退（资源 102），`image_document_png.svg`、`image_document_jpg.svg`、`image_document_qwir.svg`、`image_document_qwb.svg` 是嵌入为资源 103–106 的按格式图标。它们保留共同的纸张与折叶造型，各自带格式字母与辅助色带：PNG 极光青 `#0E9C84` → `#06685E`（折面 `#B4F3E4`）、JPG 日光金 `#B26A10` → `#8A4E08`（`#FFE2A6`）、QWIR 钴蓝 `#2562DA` → `#1B47A8`（`#BFD9FF`）、QWB 星云紫 `#6A4FD0` → `#4E33A8`（`#D8CCFF`）。Windows 安装器以 `app_icon.ico` 作为安装图标，并为每个 ProgID 的 `DefaultIcon` 选用对应格式资源。
+应用图标和九枚文档图标母版位于[品牌资源](docs/brand/)和[运行器资源](windows/runner/resources/)。每种格式都有独立字标，配色见[设计说明](docs/DESIGN.zh-CN.md)。
 
 从 SVG 母版重新生成派生栅格/ICO 资产（开发者工具；需要 Pillow，以及带 RSVG 的 ImageMagick 7 或本机 Chrome/Edge，另需 Segoe UI 显示文档字母）：
 
@@ -190,7 +190,7 @@ python tools/make_icon.py
 python tools/make_icon.py --documents-only
 ```
 
-脚本渲染 `docs/brand/viewer-icon-1024.png` 与文档母版（通用回退为 `viewer-document-1024.png`，按格式为 `viewer-document-{png,jpg,qwir,qwb}-1024.png`），写出多尺寸 `app_icon.ico`/`image_document*.ico`、`assets/viewer.png`（README/应用标识）以及深浅底对照表 `viewer-icon-sizes.png`、`image-document-sizes.png`、`image-document-{png,jpg,qwir,qwb}-sizes.png`。`--documents-only` 不改动应用图标输出。请在深、浅底上检查 16/20/24/32/40/48/64/96/128/256 px。旧的 `tools/icon/render_icon_test.dart` 折叶渲染器已移除，避免覆盖新设计身份。应用构建/CI 不需要 ImageMagick 或浏览器。
+脚本渲染 `docs/brand/viewer-icon-1024.png` 与文档母版（通用回退为 `viewer-document-1024.png`，按格式为 `viewer-document-{png,jpg,qwir,qwb,apng,gif,webp,tiff,bmp}-1024.png`），写出多尺寸 `app_icon.ico`/`image_document*.ico`、`assets/viewer.png`（README/应用标识）以及深浅底对照表 `viewer-icon-sizes.png`、`image-document-sizes.png`、`image-document-{png,jpg,qwir,qwb,apng,gif,webp,tiff,bmp}-sizes.png`。`--documents-only` 不改动应用图标输出。请在深、浅底上检查 16/20/24/32/40/48/64/96/128/256 px。旧的 `tools/icon/render_icon_test.dart` 折叶渲染器已移除，避免覆盖新设计身份。应用构建/CI 不需要 ImageMagick 或浏览器。
 
 ## GitHub Actions CI/CD
 

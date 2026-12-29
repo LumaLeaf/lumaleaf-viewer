@@ -7,12 +7,12 @@ This product uses LumaLeaf Design, Copyright 2026 LumaLeaf, under the Apache
 License, Version 2.0. Its NOTICE accompanies the dependency in the built
 application's Flutter notices.
 
-This product includes Quirewise Image SDK 0.2.0 (ABI 1), Copyright (c) 2026
-Quirewise contributors, under the MIT License. The bundled native library also
+This product includes Quirewise Image SDK 0.4.0 (ABI 1), Copyright (c) 2026
+Quirewise contributors, under the Apache License, Version 2.0. The native library
 contains the Quirewise Image, ImageIr, Pixel, Ir, Core, Types, Deflate, Lzma,
 Ccitt, Bzip2, Png, Jpeg, Jp2, Tiff, Webp, Jxl, Av1, Hevc and Heif components,
-each under the MIT License. Their license texts and available third-party
-notices are in third_party/quirewise/licenses/. See
+under the Apache License, Version 2.0. The applicable license, earlier MIT
+grants and additional notices are in third_party/quirewise/. See
 third_party/quirewise/UPSTREAM.md for the exact upstream revisions.
 
 Quirewise Image SDK links only its image-codec and raw-pixel components. It does

@@ -8,7 +8,7 @@ import 'package:lumaleaf_viewer/src/viewer_exception.dart';
 
 const ViewerEngineInfo fakeEngineInfo = ViewerEngineInfo(
   libraryPath: 'fake/quirewise_image_sdk.dll',
-  version: '0.2.0',
+  version: '0.4.0',
   abi: 1,
   sha256:
       '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',

@@ -22,6 +22,7 @@ class IsolateBrowserEngine implements BrowserEngine {
   int _nextId = 1;
   Completer<BrowserFrameData?>? _pending;
   int? _pendingId;
+  bool _regionPending = false;
   PrefetchListener? _prefetchListener;
   bool _closing = false;
   ViewerException? _fatal;
@@ -71,7 +72,7 @@ class IsolateBrowserEngine implements BrowserEngine {
   }
 
   @override
-  Future<BrowserFrameData?> decodeLatest(String path) {
+  Future<BrowserFrameData?> decodeLatest(String path, {int? frame, BrowseRegion? region}) {
     final fatal = _fatal;
     if (_closing || fatal != null) {
       return Future<BrowserFrameData?>.error(
@@ -88,14 +89,36 @@ class IsolateBrowserEngine implements BrowserEngine {
     if (previous != null && !previous.isCompleted) previous.complete(null);
     final id = _nextId++;
     final completer = Completer<BrowserFrameData?>();
+    _regionPending = region != null;
     _pending = completer;
     _pendingId = id;
     _commands.send(<String, Object?>{
       'id': id,
       'command': 'decode',
+      'frame': frame,
+      'region': region,
       'path': path,
     });
     return completer.future;
+  }
+
+  @override
+  void cancelRegion() {
+    if (_closing || !_regionPending || _pending == null) return;
+    _pending!.complete(null);
+    _pending = null;
+    _pendingId = null;
+    _commands.send({'command':'cancelRegion'});
+  }
+
+  @override
+  void releaseSource() {
+    if (_closing) return;
+    final pending = _pending;
+    _pending = null;
+    _pendingId = null;
+    if (pending != null && !pending.isCompleted) pending.complete(null);
+    _commands.send({'command': 'release'});
   }
 
   @override

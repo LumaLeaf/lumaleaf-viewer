@@ -66,7 +66,7 @@ bool _digit(int codeUnit) => codeUnit >= 0x30 && codeUnit <= 0x39;
 
 bool isRasterCandidateExtension(String path) {
   final extension = p.extension(fileNameOf(path)).toLowerCase();
-  return extension == '.png' || extension == '.jpg' || extension == '.jpeg';
+  return _rasterExtensions.contains(extension);
 }
 
 bool isProjectExtension(String path) {
@@ -74,7 +74,9 @@ bool isProjectExtension(String path) {
   return extension == '.qwir' || extension == '.qwb';
 }
 
-const Set<String> _rasterExtensions = <String>{'.png', '.jpg', '.jpeg'};
+const Set<String> _rasterExtensions = <String>{
+  '.png', '.jpg', '.jpeg', '.apng', '.gif', '.webp', '.tif', '.tiff', '.bmp',
+};
 const Set<String> _projectExtensions = <String>{'.qwir', '.qwb'};
 
 bool isSupportedOpenExtension(String path) {

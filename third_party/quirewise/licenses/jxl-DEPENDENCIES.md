@@ -36,7 +36,7 @@ see `tests/data/PROVENANCE.md`.
 
 ## Code and table provenance
 
-The decoder is migrated from first-party Quirewise code (MIT) that previously
+The decoder is migrated from first-party Quirewise code (Apache-2.0) that previously
 lived in `quirewise-image`. The logcount prefix table and the code-length-code
 ordering are ISO/IEC 18181-1 format constants that were already present in
 that first-party source. The encoder, container unwrapping and package

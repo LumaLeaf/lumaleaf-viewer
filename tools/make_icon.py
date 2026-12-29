@@ -8,8 +8,8 @@ document lettermark.
 
 The app icon is the viewer's own designed identity: the LumaLeaf folded leaf
 holding a sunlit landscape on a deep-teal rounded tile. The document icons are
-folded paper sheets with the same leaf picture and one accent gradient per
-format: PNG aurora teal, JPG sun gold, QWIR cobalt, QWB nebula violet. The
+folded paper sheets with a format lettermark. PNG/APNG use aurora teal,
+JPG/TIFF sun gold, QWIR/WEBP cobalt and QWB/GIF nebula violet. The
 generic IMG sheet stays embedded as the legacy/fallback document icon.
 
 Pass `--documents-only` to refresh the document icons without touching the app
@@ -44,6 +44,11 @@ DOCUMENTS = (
     ("jpg", "viewer-document-jpg-1024.png", "image-document-jpg-sizes.png"),
     ("qwir", "viewer-document-qwir-1024.png", "image-document-qwir-sizes.png"),
     ("qwb", "viewer-document-qwb-1024.png", "image-document-qwb-sizes.png"),
+    ("tiff", "viewer-document-tiff-1024.png", "image-document-tiff-sizes.png"),
+    ("bmp", "viewer-document-bmp-1024.png", "image-document-bmp-sizes.png"),
+    ("webp", "viewer-document-webp-1024.png", "image-document-webp-sizes.png"),
+    ("gif", "viewer-document-gif-1024.png", "image-document-gif-sizes.png"),
+    ("apng", "viewer-document-apng-1024.png", "image-document-apng-sizes.png"),
 )
 
 SIZES = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256]

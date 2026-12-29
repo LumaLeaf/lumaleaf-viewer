@@ -77,7 +77,8 @@ class ViewerCanvasController extends ChangeNotifier {
     if (!_hasImage || _viewport.isEmpty || imageSize.isEmpty) return 1.0;
     final byWidth = _viewport.width * _dpr / imageSize.width;
     final byHeight = _viewport.height * _dpr / imageSize.height;
-    return math.min(1.0, math.min(byWidth, byHeight)).clamp(minZoom, 1.0);
+    // A panorama may need less than the manual slider minimum to fit.
+    return math.min(1.0, math.min(byWidth, byHeight));
   }
 
   /// Fit zoom as a fraction of physical pixels (100% = one device pixel per

@@ -7,6 +7,7 @@ import 'package:quirewise_image/quirewise_image.dart';
 
 import '../models.dart';
 import '../viewer_exception.dart';
+import 'browse_source.dart';
 import 'real_engine.dart' show resolveNativeLibraryPath;
 
 class ThumbnailData {
@@ -265,8 +266,14 @@ class _ThumbnailWorker {
     final existing = _runtime;
     if (existing != null) return existing;
     final runtime = QuirewiseImageRuntime.load(libraryPath: libraryPath);
-    _runtime = runtime;
-    return runtime;
+    try {
+      await runtime.setMemoryBudget(128 * 1024 * 1024);
+      _runtime = runtime;
+      return runtime;
+    } catch (_) {
+      await runtime.close();
+      rethrow;
+    }
   }
 
   Future<void> close() async {
@@ -286,8 +293,51 @@ class _ThumbnailWorker {
         detail: 'input.too_large',
       );
     }
-    final bytes = await file.readAsBytes();
-    final project = await _openContent(runtime, bytes);
+    final encoding = await projectEncoding(file);
+    if (encoding == null) {
+      final input = await runtime.openInputPath(path);
+      try {
+        final info = await input.info();
+        final width = info.storedWidth;
+        final height = info.storedHeight;
+        if (!info.isAnimated && needsOverview(width, height)) {
+          // The thumbnail endpoint may decode the entire image and reject
+          // inputs above the editor limits. Use the streaming view instead.
+          final view = await input.createView(orientation: ImageOrientationPolicy.stored);
+          try {
+            final edge = width > height ? width : height;
+            final result = await view.render(ImageViewRequest(
+              viewportWidth: ((width * maxEdge + edge ~/ 2) ~/ edge).clamp(1,maxEdge),
+              viewportHeight: ((height * maxEdge + edge ~/ 2) ~/ edge).clamp(1,maxEdge),
+              scaleNumerator: maxEdge,
+              scaleDenominator: edge,
+            ));
+            return <String,Object?>{
+              'width': result.width, 'height': result.height,
+              'opaque': pixelsOpaque(result.rgba),
+              'rgba': TransferableTypedData.fromList([result.rgba]),
+            };
+          } finally {
+            await view.close();
+          }
+        }
+        final thumbnail = await input.thumbnail(
+          boxWidth: maxEdge,
+          boxHeight: maxEdge,
+          frame: info.hasCover && info.isAnimated ? 1 : 0,
+          orientation: ImageOrientationPolicy.stored,
+        );
+        return <String, Object?>{
+          'width': thumbnail.width,
+          'height': thumbnail.height,
+          'opaque': pixelsOpaque(thumbnail.rgba),
+          'rgba': TransferableTypedData.fromList([thumbnail.rgba]),
+        };
+      } finally {
+        await input.close();
+      }
+    }
+    final project = await runtime.openIr(await file.readAsBytes(), encoding);
     ImageSnapshot? snapshot;
     try {
       snapshot = await project.snapshot();
@@ -316,26 +366,6 @@ class _ThumbnailWorker {
     }
   }
 
-  Future<ImageProject> _openContent(
-    QuirewiseImageRuntime runtime,
-    Uint8List bytes,
-  ) async {
-    const png = <int>[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
-    var isPng = bytes.length >= png.length;
-    if (isPng) {
-      for (var i = 0; i < png.length; i++) {
-        if (bytes[i] != png[i]) {
-          isPng = false;
-          break;
-        }
-      }
-    }
-    final isJpeg = bytes.length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xD8;
-    if (isPng || isJpeg) return runtime.openBytes(bytes);
-    final isText =
-        bytes.length >= 4 && bytes[0] == 0x71 && bytes[1] == 0x77 && bytes[2] == 0x69 && bytes[3] == 0x72;
-    return runtime.openIr(bytes, isText ? IrEncoding.text : IrEncoding.binary);
-  }
 }
 
 ViewerException _error(Object error, StackTrace stackTrace) {

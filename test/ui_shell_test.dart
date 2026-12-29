@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lumaleaf_viewer/src/models.dart';
 import 'package:lumaleaf_viewer/src/persistence.dart';
 import 'package:lumaleaf_viewer/src/ui/image_canvas.dart';
 import 'package:lumaleaf_viewer/src/ui/thumbnail_strip.dart';
@@ -56,6 +57,27 @@ FakeBrowserEngine _abcEngine({bool transparent = false}) => FakeBrowserEngine(
 );
 
 void main() {
+  testWidgets('animation controls fit a narrow window and read-only files block E', (tester) async {
+    final browser = FakeBrowserEngine(frames: {
+      _a: fakeFrame(width: 12, height: 8, source: ViewerSourceFormat.gif,
+          opaque: false, frameCount: 4, delayMs: 1000),
+      _b: fakeFrame(width: 4, height: 3),
+    });
+    await pumpViewer(tester, size: const Size(900, 600), browser: browser,
+        initialPaths: const [_a, _b]);
+    expect(find.text('只读'), findsOneWidget);
+    expect(find.text('1 / 4 帧'), findsOneWidget);
+    await tapFinder(tester, find.byTooltip('暂停动画'));
+    expect(find.byTooltip('播放动画'), findsOneWidget);
+    await pressKey(tester, LogicalKeyboardKey.keyE);
+    expect(find.text('这张图片仅支持浏览，不能进入编辑。'), findsOneWidget);
+    await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    await _waitTitle(tester, 'b.png');
+    expect(find.text('编辑'), findsOneWidget);
+    expect(find.byTooltip('播放动画'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('single open shows its frame before neighbours resolve; footer count follows the sorted range', (tester) async {
     final browser = FakeBrowserEngine(
       frames: {

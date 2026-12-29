@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -5,6 +6,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:lumaleaf_design/lumaleaf_design.dart';
 
+import '../engine/browser_engine.dart';
 import '../persistence.dart';
 import '../state/canvas_controller.dart';
 import '../state/crop_geometry.dart';
@@ -26,6 +28,8 @@ class ImageCanvas extends StatefulWidget {
     required this.transparentImage,
     required this.backdrop,
     required this.spaceHeld,
+    this.loadRegion,
+    this.cancelRegion,
     this.cropActive = false,
     this.cropRect,
     this.onCropChanged,
@@ -48,6 +52,8 @@ class ImageCanvas extends StatefulWidget {
   final bool dark;
   final bool transparentImage;
   final TransparentBackdrop backdrop;
+  final Future<ui.Image?> Function(BrowseRegion)? loadRegion;
+  final VoidCallback? cancelRegion;
   final bool spaceHeld;
   final bool cropActive;
   final Rect? cropRect;
@@ -69,6 +75,39 @@ class ImageCanvas extends StatefulWidget {
 }
 
 class _ImageCanvasState extends State<ImageCanvas> {
+  Timer? _detailTimer;
+  int _generation = 0;
+  ui.Image? _detail;
+  BrowseRegion? _region;
+
+  void _scheduleDetail() {
+    widget.cancelRegion?.call();
+    final ticket = ++_generation;
+    _detailTimer?.cancel();
+    final load = widget.loadRegion;
+    if (load == null) return;
+    _detailTimer = Timer(const Duration(milliseconds: 65), () async {
+      final base = widget.image;
+      if (base == null || !mounted) return;
+      final next = visibleRegion(
+        widget.canvas,
+        math.max(base.width, base.height),
+      );
+      if (next == _region) return;
+      final decoded = next == null ? null : await load(next);
+      if (!mounted || ticket != _generation) {
+        decoded?.dispose();
+        return;
+      }
+      if (next != null && decoded == null) return;
+      setState(() {
+        _detail?.dispose();
+        _detail = decoded;
+        _region = next;
+      });
+    });
+  }
+
   Size _logicalSize = Size.zero;
   double _lastDpr = 0;
 
@@ -91,12 +130,21 @@ class _ImageCanvasState extends State<ImageCanvas> {
   @override
   void initState() {
     super.initState();
+    _scheduleDetail();
     widget.canvas.addListener(_onCanvasChanged);
   }
 
   @override
   void didUpdateWidget(covariant ImageCanvas oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.image != widget.image ||
+        (oldWidget.loadRegion == null) != (widget.loadRegion == null)) {
+      oldWidget.cancelRegion?.call();
+      _detail?.dispose();
+      _detail = null;
+      _region = null;
+      _scheduleDetail();
+    }
     if (oldWidget.canvas != widget.canvas) {
       oldWidget.canvas.removeListener(_onCanvasChanged);
       widget.canvas.addListener(_onCanvasChanged);
@@ -106,10 +154,14 @@ class _ImageCanvasState extends State<ImageCanvas> {
   @override
   void dispose() {
     widget.canvas.removeListener(_onCanvasChanged);
+    widget.cancelRegion?.call();
+    _detailTimer?.cancel();
+    _detail?.dispose();
     super.dispose();
   }
 
   void _onCanvasChanged() {
+    _scheduleDetail();
     if (mounted) setState(() {});
   }
 
@@ -418,6 +470,8 @@ class _ImageCanvasState extends State<ImageCanvas> {
                         canvas: widget.canvas,
                         c: widget.c,
                         image: widget.image,
+                        region: _region,
+                        detail: _detail,
                         dark: widget.dark,
                         transparentImage: widget.transparentImage,
                         backdrop: widget.backdrop,
@@ -508,8 +562,52 @@ class _EdgeArrow extends StatelessWidget {
   }
 }
 
+/// Undo the display rotation before selecting pixels on the SDK grid.
+BrowseRegion? visibleRegion(ViewerCanvasController canvas, int previewEdge) {
+  final size = canvas.sourceSize;
+  final visible = canvas.imageRect.intersect(Offset.zero & canvas.viewport);
+  if (visible.isEmpty || size.isEmpty) return null;
+  Offset unrotate(Offset point) {
+    final p = canvas.viewportToImage(point);
+    return switch (canvas.quarterTurns) {
+      1 => Offset(p.dy, size.height - p.dx),
+      2 => Offset(size.width - p.dx, size.height - p.dy),
+      3 => Offset(size.width - p.dy, p.dx),
+      _ => p,
+    };
+  }
+
+  final box = Rect.fromPoints(
+    unrotate(visible.topLeft),
+    unrotate(visible.bottomRight),
+  );
+  // Bound the output even on ultra-wide displays. Above 100% the painter
+  // enlarges native pixels without asking the decoder for duplicate samples.
+  const den = 65536;
+  final scale = math.min(1.0, math.min(canvas.zoom, 4094 / box.longestSide));
+  final num = math.max(1, (scale * den).floor());
+  final factor = num / den;
+  if (size.longestSide * factor <= previewEdge) return null;
+  final x = math.max(0, (box.left * factor).floor());
+  final y = math.max(0, (box.top * factor).floor());
+  final endX = math.min(
+    (size.width * factor).round(),
+    (box.right * factor).ceil(),
+  );
+  final endY = math.min(
+    (size.height * factor).round(),
+    (box.bottom * factor).ceil(),
+  );
+  if (endX <= x || endY <= y) return null;
+  return (x: x, y: y, width: endX - x, height: endY - y, num: num, den: den);
+}
+
 class _ViewerPainter extends CustomPainter {
+  final BrowseRegion? region;
+  final ui.Image? detail;
   _ViewerPainter({
+    required this.region,
+    required this.detail,
     required this.canvas,
     required this.c,
     required this.image,
@@ -572,15 +670,43 @@ class _ViewerPainter extends CustomPainter {
     final source = Rect.fromLTWH(
       0,
       0,
-      sourceSize.width.toDouble(),
-      sourceSize.height.toDouble(),
+      image.width.toDouble(),
+      image.height.toDouble(),
     );
     final imagePaint = Paint()
       ..isAntiAlias = false
       ..filterQuality = canvas.zoom >= 0.999999
           ? FilterQuality.none
           : FilterQuality.medium;
-    canvasPainter.drawImageRect(image, source, destination, imagePaint);
+    final tile = detail;
+    final area = region;
+    if (tile == null || area == null) {
+      canvasPainter.drawImageRect(image, source, destination, imagePaint);
+    } else {
+      final step = scale * area.den / area.num;
+      final target = Rect.fromLTWH(
+        destination.left + area.x * step,
+        destination.top + area.y * step,
+        area.width * step,
+        area.height * step,
+      );
+      // Exclude the old pixels underneath transparent detail.
+      canvasPainter.save();
+      canvasPainter.clipRect(
+        target,
+        clipOp: ui.ClipOp.difference,
+        doAntiAlias: false,
+      );
+      canvasPainter.drawImageRect(image, source, destination, imagePaint);
+      canvasPainter.restore();
+      canvasPainter.clipRect(destination, doAntiAlias: false);
+      canvasPainter.drawImageRect(
+        tile,
+        Rect.fromLTWH(0, 0, tile.width.toDouble(), tile.height.toDouble()),
+        target,
+        imagePaint,
+      );
+    }
     canvasPainter.restore();
 
     if (cropActive && cropRect != null) {

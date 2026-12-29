@@ -4,12 +4,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lumaleaf_viewer/src/browser/browser_session.dart';
 import 'package:lumaleaf_viewer/src/browser/directory_scope.dart';
 import 'package:lumaleaf_viewer/src/browser/image_cache.dart';
+import 'package:lumaleaf_viewer/src/engine/browse_source.dart';
 import 'package:lumaleaf_viewer/src/engine/browser_service.dart';
 import 'package:lumaleaf_viewer/src/engine/thumbnail_provider.dart';
 import 'package:lumaleaf_viewer/src/models.dart';
 import 'package:lumaleaf_viewer/src/state/edit_session.dart';
 import 'package:lumaleaf_viewer/src/engine/real_engine.dart';
 import 'package:path/path.dart' as p;
+import 'package:quirewise_image/quirewise_image.dart' show QuirewiseImageRuntime;
 
 import 'support/browser_fakes.dart';
 
@@ -33,6 +35,24 @@ Future<void> _until(bool Function() condition, {Duration timeout = const Duratio
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('native reader opens Unicode paths and detects PNG by content', () async {
+    final dir = await Directory.systemTemp.createTemp('viewer-path-');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = await File(_project('docs/samples/strelitzia.png'))
+        .copy(p.join(dir.path, '鹤望兰 01.qwb'));
+    expect(await projectEncoding(file), isNull);
+    final runtime = QuirewiseImageRuntime.load(libraryPath: _libraryPath());
+    addTearDown(runtime.close);
+    final source = await BrowseSource.open(runtime, file.path);
+    addTearDown(source.close);
+    final frame = await source.render(0);
+    expect(frame.snapshot.diagnostics.source, ViewerSourceFormat.png);
+    expect(source.info.totalBytes, await file.length());
+    final stats = await source.input.readerStats();
+    expect(stats.calls, greaterThan(0));
+    expect(stats.bytes, greaterThan(0));
+  });
+
   test('real browsing worker decodes the shipped sample with ABI 1 diagnostics and closes on disposal', () async {
     final library = _libraryPath();
     expect(File(library).existsSync(), isTrue);
@@ -49,12 +69,19 @@ void main() {
     expect(current.height, 1000);
     expect(current.snapshot.diagnostics.source, ViewerSourceFormat.png);
     expect(current.snapshot.diagnostics.opaque, isTrue);
-    expect(current.snapshot.instances.single.id, 'first');
-    expect(current.engine.version, '0.2.0');
+    expect(current.snapshot.instances, isEmpty);
+    expect(current.engine.version, '0.4.0');
     expect(current.engine.abi, 1);
     expect(current.engine.sha256, hasLength(64));
-    expect(current.engine.capabilities, hasLength(19));
-    expect(current.engine.capabilities, containsAll(<String>['edit.grayscale', 'edit.crop', 'encode.png', 'diagnostics.encode']));
+    if (Platform.environment['LUMALEAF_VIEWER_QWI_LIBRARY']?.trim().isNotEmpty != true) {
+      expect(current.engine.sha256, '5a18e2d904c9535f2705d18ab5d64621a8cb36a62c6033b73cbb283f2fd71e24');
+    }
+    expect(current.engine.capabilities, hasLength(45));
+    expect(current.engine.capabilities, containsAll(<String>[
+      'view', 'thumbnail', 'timeline', 'view.estimate', 'edit.grayscale',
+      'edit.crop', 'encode.png', 'diagnostics.encode', 'probe.locatable.file',
+      'reader.stats', 'view.path', 'view.cache.default', 'memory.budget', 'job.cancel',
+    ]));
     expect(current.image.width, 1600);
     expect(current.image.height, 1000);
     expect(session.error, isNull);
@@ -109,7 +136,7 @@ void main() {
     final engine = await IsolateBrowserEngine.start(libraryPath: _libraryPath());
     final session = BrowserSession(engine: engine, neighbors: FakeNeighborSource(), prefetchEnabled: false);
     final good = _project('test/fixtures/sample-3x2.png');
-    final bad = _project('test/fixtures/animated-2x2.apng');
+    final bad = _project('test/fixtures/truncated.png');
     await session.openPaths(<String>[good, bad]);
     final old = session.currentImage;
     expect(session.current!.width, 3);
@@ -120,7 +147,7 @@ void main() {
     expect(session.error, isNotNull);
     expect(session.failedPath, bad);
     expect(session.loading, isFalse);
-    expect(session.failedPath, contains('animated-2x2.apng'));
+    expect(session.failedPath, contains('truncated.png'));
 
     final jpeg = _project('test/fixtures/jpeg-exif-orient6-4x3.jpg');
     final project = _project('test/fixtures/host-32x16.qwir');
@@ -139,6 +166,88 @@ void main() {
     expect(session.current!.width, 32);
     expect(session.current!.height, 16);
     session.dispose();
+  });
+
+  test('read-only SDK renders composed frames, skips APNG covers and sizes TIFF pages independently', () async {
+    final engine = await IsolateBrowserEngine.start(libraryPath: _libraryPath());
+    final thumbs = await IsolateThumbnailProvider.start(libraryPath: _libraryPath());
+    addTearDown(engine.close);
+    addTearDown(thumbs.close);
+    for (final (name, format, count, index, reference) in [
+      ('anim-12x8-optimized.gif', ViewerSourceFormat.gif, 4, 2, 'gif-opt-frame2.rgba'),
+      ('anim-12x8-lossless.webp', ViewerSourceFormat.webp, 4, 2, 'webp-frame2.rgba'),
+      ('cover-plus-anim-8x6.png', ViewerSourceFormat.apng, 2, 0, 'apng-cover-frame0.rgba'),
+      ('pages-3.tif', ViewerSourceFormat.tiff, 3, 1, 'tiff-page1.rgba'),
+    ]) {
+      final path = _project('test/fixtures/$name');
+      final first = (await engine.decodeLatest(path))!;
+      final facts = first.snapshot.diagnostics;
+      expect(facts.source, format);
+      expect(facts.readOnly, isTrue);
+      expect(facts.frameCount, count);
+      expect(facts.animated, format != ViewerSourceFormat.tiff);
+      final frame = (await engine.decodeLatest(path, frame: index))!;
+      expect(frame.snapshot.diagnostics.frameIndex, index);
+      expect(frame.fileSize, File(path).lengthSync());
+      expect(frame.rgba, orderedEquals(File(_project('test/fixtures/$reference')).readAsBytesSync()));
+      final thumb = await thumbs.load(path, maxEdge: 32);
+      expect(thumb.rgba, orderedEquals(first.rgba), reason: name);
+    }
+    final depth = (await engine.decodeLatest(_project('test/fixtures/depth16-1x1.png')))!;
+    expect(depth.snapshot.diagnostics.bitDepthReduced, isTrue);
+    expect(depth.snapshot.diagnostics.readOnly, isTrue);
+    final jpeg = _project('test/fixtures/jpeg-exif-orient6-4x3.jpg');
+    final thumb = await thumbs.load(jpeg, maxEdge: 32);
+    expect((thumb.width, thumb.height), (4, 3));
+    final project = await thumbs.load(_project('test/fixtures/host-32x16.qwb'), maxEdge: 16);
+    expect((project.width, project.height), (16, 8));
+  });
+
+  test('animation playback, pausing and paging preserve the directory cursor', () async {
+    final engine = await IsolateBrowserEngine.start(libraryPath: _libraryPath());
+    final session = BrowserSession(engine: engine, neighbors: FakeNeighborSource());
+    addTearDown(session.dispose);
+    final animation = _project('test/fixtures/animated-2x2.apng');
+    final pages = _project('test/fixtures/pages-3.tif');
+    await session.openPaths([animation, pages]);
+    expect(session.playing, isTrue);
+    await _until(() => session.current!.snapshot.diagnostics.frameIndex == 1);
+    session.togglePlayback();
+    expect(session.playing, isFalse);
+    await session.stepFrame(-1);
+    expect(session.current!.snapshot.diagnostics.frameIndex, 0);
+    expect(session.currentIndex, 0);
+    session.togglePlayback();
+    await session.step(1);
+    expect(session.playing, isFalse);
+    await session.stepFrame(1);
+    expect((session.current!.width, session.current!.height), (3, 5));
+    await session.stepFrame(1);
+    expect((session.current!.width, session.current!.height), (8, 2));
+    expect(session.currentIndex, 1);
+    final late = session.stepFrame(-1);
+    session.closeGroup();
+    await late;
+    expect(session.current, isNull);
+    expect(session.error, isNull);
+  });
+
+  test('finite animation stops on its last frame and restarts on demand', () async {
+    final session = BrowserSession(
+      engine: await IsolateBrowserEngine.start(libraryPath: _libraryPath()),
+      neighbors: FakeNeighborSource(),
+    );
+    addTearDown(session.dispose);
+    await session.openPaths([_project('test/fixtures/cover-plus-anim-8x6.png')]);
+    expect(session.current!.snapshot.diagnostics.iterations, 1);
+    expect(session.playing, isTrue);
+    await _until(() => !session.playing);
+    expect(session.current!.snapshot.diagnostics.frameIndex, 1);
+    session.togglePlayback();
+    await _until(() => session.current!.snapshot.diagnostics.frameIndex == 0);
+    expect(session.playing, isTrue);
+    session.closeGroup();
+    expect(session.playing, isFalse);
   });
 
   test('real thumbnail provider produces a bounded size RGBA image and decodes into a UI image with cleanup', () async {
@@ -166,7 +275,7 @@ void main() {
     await session.openPaths(<String>[target]);
     expect(session.current!.opaque, isFalse);
     expect(session.current!.width, 2);
-    expect(session.current!.snapshot.instances.single.id, 'first');
+    expect(session.current!.snapshot.instances, isEmpty);
     // Browsing did not create an EditSession. Entering explicitly creates a
     // separate native project; closing it releases the worker and images.
     final edit = EditSession.pending(path: target, backend: backend);

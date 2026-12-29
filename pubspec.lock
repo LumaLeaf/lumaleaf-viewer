@@ -269,11 +269,11 @@ packages:
     dependency: "direct main"
     description:
       path: "bindings/dart"
-      ref: "9fca67619174ed94f624aad463fa885c9d9cd879"
-      resolved-ref: "9fca67619174ed94f624aad463fa885c9d9cd879"
+      ref: b34905d94a5a38f36429516c8a6f565f62548381
+      resolved-ref: b34905d94a5a38f36429516c8a6f565f62548381
       url: "https://github.com/Quirewise/quirewise-image-sdk.git"
     source: git
-    version: "0.2.0"
+    version: "0.4.0"
   screen_retriever:
     dependency: transitive
     description:

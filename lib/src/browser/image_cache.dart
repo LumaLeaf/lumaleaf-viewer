@@ -48,7 +48,8 @@ class BrowserImageRecord {
   int get width => snapshot.width;
   int get height => snapshot.height;
   bool get opaque => snapshot.diagnostics.opaque;
-  int get estimatedBytes => width * height * 4;
+  bool get isPreview => image.width != width || image.height != height;
+  int get estimatedBytes => image.width * image.height * 4;
 }
 
 /// Main-isolate LRU for decoded browsing images only. The active image is

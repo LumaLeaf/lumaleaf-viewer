@@ -21,7 +21,7 @@ if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Unexpected version: $Version"
 $workspace = (New-Item -ItemType Directory -Path "$root/build/installer-qa/association $([guid]::NewGuid())" -Force).FullName
 $testRoot = 'HKCU:\Software\LumaLeaf\ViewerIsolatedTest'
 $silent = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/LANG=zh')
-$extensions = @('.png', '.jpg', '.jpeg', '.qwir', '.qwb')
+$extensions = @('.png', '.jpg', '.jpeg', '.apng', '.gif', '.webp', '.tif', '.tiff', '.bmp', '.qwir', '.qwb')
 $registeredName = 'LumaLeaf Viewer'
 $legacy = [pscustomobject]@{
     ProgId = 'LumaLeaf.Viewer.Image'
@@ -33,6 +33,11 @@ $formats = @(
     [pscustomobject]@{ Label = 'JPG'; ProgId = 'LumaLeaf.Viewer.JPEG'; Icon = 104; Friendly = 'JPG image'; Extensions = @('.jpg', '.jpeg') }
     [pscustomobject]@{ Label = 'QWIR'; ProgId = 'LumaLeaf.Viewer.QWIR'; Icon = 105; Friendly = 'QWIR project'; Extensions = @('.qwir') }
     [pscustomobject]@{ Label = 'QWB'; ProgId = 'LumaLeaf.Viewer.QWB'; Icon = 106; Friendly = 'QWB project'; Extensions = @('.qwb') }
+    [pscustomobject]@{ Label = 'APNG'; ProgId = 'LumaLeaf.Viewer.APNG'; Icon = 107; Friendly = 'APNG image'; Extensions = @('.apng') }
+    [pscustomobject]@{ Label = 'GIF'; ProgId = 'LumaLeaf.Viewer.GIF'; Icon = 108; Friendly = 'GIF image'; Extensions = @('.gif') }
+    [pscustomobject]@{ Label = 'WEBP'; ProgId = 'LumaLeaf.Viewer.WEBP'; Icon = 109; Friendly = 'WebP image'; Extensions = @('.webp') }
+    [pscustomobject]@{ Label = 'TIFF'; ProgId = 'LumaLeaf.Viewer.TIFF'; Icon = 110; Friendly = 'TIFF image'; Extensions = @('.tif', '.tiff') }
+    [pscustomobject]@{ Label = 'BMP'; ProgId = 'LumaLeaf.Viewer.BMP'; Icon = 111; Friendly = 'BMP image'; Extensions = @('.bmp') }
 )
 $allProgIds = @($legacy.ProgId) + @($formats | ForEach-Object { $_.ProgId })
 

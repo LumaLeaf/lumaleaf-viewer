@@ -58,6 +58,11 @@ IDI_IMAGE_DOCUMENT_PNG  ICON                    "resources\\image_document_png.i
 IDI_IMAGE_DOCUMENT_JPG  ICON                    "resources\\image_document_jpg.ico"
 IDI_IMAGE_DOCUMENT_QWIR ICON                    "resources\\image_document_qwir.ico"
 IDI_IMAGE_DOCUMENT_QWB  ICON                    "resources\\image_document_qwb.ico"
+IDI_IMAGE_DOCUMENT_TIFF  ICON                    "resources\\image_document_tiff.ico"
+IDI_IMAGE_DOCUMENT_BMP  ICON                    "resources\\image_document_bmp.ico"
+IDI_IMAGE_DOCUMENT_WEBP  ICON                    "resources\\image_document_webp.ico"
+IDI_IMAGE_DOCUMENT_GIF  ICON                    "resources\\image_document_gif.ico"
+IDI_IMAGE_DOCUMENT_APNG  ICON                    "resources\\image_document_apng.ico"
 
 
 /////////////////////////////////////////////////////////////////////////////

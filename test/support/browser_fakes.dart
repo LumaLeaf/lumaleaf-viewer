@@ -38,6 +38,12 @@ class FakeBrowserEngine implements BrowserEngine {
   }
 
   @override
+  void cancelRegion() {}
+
+  @override
+  void releaseSource() {}
+
+  @override
   void setPrefetchPaths(Iterable<String> paths) {
     prefetchRequests.add(paths.toList(growable: false));
   }
@@ -50,7 +56,7 @@ class FakeBrowserEngine implements BrowserEngine {
   );
 
   @override
-  Future<BrowserFrameData?> decodeLatest(String path) {
+  Future<BrowserFrameData?> decodeLatest(String path, {int? frame, BrowseRegion? region}) {
     decoded.add(path);
     if (closed) {
       return Future<BrowserFrameData?>.error(
@@ -130,6 +136,8 @@ BrowserFrameData fakeFrame({
   bool exifOrientationPresent = false,
   int exifOrientation = 0,
   bool lossySource = false,
+  int frameCount = 1,
+  int? delayMs,
 }) {
   final pixels = rgba ?? fakePixels(width, height, opaque: opaque);
   assert(pixels.length == width * height * 4);
@@ -143,6 +151,9 @@ BrowserFrameData fakeFrame({
       diagnostics: ViewerDiagnostics(
         source: source,
         lossySource: lossySource,
+        frameCount: frameCount,
+        readOnly: frameCount > 1,
+        delayMs: delayMs,
         metadataDiscarded: false,
         exifOrientationPresent: exifOrientationPresent,
         exifOrientation: exifOrientation,

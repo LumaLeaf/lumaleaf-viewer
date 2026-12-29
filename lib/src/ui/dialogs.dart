@@ -1114,12 +1114,14 @@ Future<void> showImagePropertiesDialog(
   required ViewerEngineInfo engine,
 }) {
   final diagnostics = image.snapshot.diagnostics;
-  final exif = diagnostics.exifOrientationPresent &&
+  final exif = diagnostics.source == ViewerSourceFormat.jpeg &&
+      diagnostics.exifOrientationPresent &&
       diagnostics.exifOrientation > 1 &&
       diagnostics.exifOrientation <= 8;
   String label(ViewerSourceFormat source) => switch (source) {
     ViewerSourceFormat.png => 'PNG',
     ViewerSourceFormat.jpeg => 'JPEG',
+        ViewerSourceFormat.apng || ViewerSourceFormat.gif || ViewerSourceFormat.webp || ViewerSourceFormat.tiff || ViewerSourceFormat.bmp => source.label,
     ViewerSourceFormat.qwir => 'QWIR 工程',
     ViewerSourceFormat.qwb => 'QWB 工程',
     ViewerSourceFormat.rgba => 'RGBA',
@@ -1156,20 +1158,34 @@ Future<void> showImagePropertiesDialog(
               ),
             ),
             _propertyRow(c, '格式', label(diagnostics.source)),
+            if (diagnostics.readOnly) _propertyRow(c, '操作', '仅浏览'),
+            if (diagnostics.frameCount > 1)
+              _propertyRow(c, diagnostics.animated ? '动画帧' : '页面',
+                  '${diagnostics.frameIndex + 1} / ${diagnostics.frameCount}'),
+            if (diagnostics.bitDepthReduced) _propertyRow(c, '位深', '显示时转换为 8 位'),
+            if (diagnostics.alphaLost) _propertyRow(c, '透明度', '解码时未保留源透明度'),
             _propertyRow(c, '像素尺寸', '${image.width} × ${image.height} px'),
             _propertyRow(c, '文件大小', formatBytes(image.fileSize)),
-            _propertyRow(c, '解码占用（估计）', formatBytes(image.estimatedBytes)),
+            _propertyRow(c, '基础画面占用（估计）', formatBytes(image.estimatedBytes)),
+            if (engine.browseStats case final stats?) ...[
+              _propertyRow(c, '基础画面解码', switch (stats['path']) {
+                2 => '按区域读取', 3 => '逐行扫描', _ => '整帧解码',
+              }),
+              if (stats['fallback'] != 0) _propertyRow(c, '回退原因代码', '${stats['fallback']}'),
+              _propertyRow(c, '累计读取', '${stats['calls']} 次 · ${formatBytes(stats['bytes']!)}'),
+              _propertyRow(c, '浏览会话峰值 / 预算', '${formatBytes(stats['peak']!)} / ${formatBytes(stats['budget']!)}'),
+            ],
             _propertyRow(
               c,
               '透明通道',
-              image.opaque ? '全部像素不透明' : '包含透明或半透明像素',
+              image.opaque ? '全部像素不透明' : image.isPreview ? '可能包含透明像素' : '包含透明或半透明像素',
             ),
             _propertyRow(
               c,
               '颜色/方向说明',
               diagnostics.lossySource
-                  ? '有损来源；显示使用解码后的 sRGB 像素，本查看器不执行 ICC 色彩管理。'
-                  : '显示解码后的静态像素；本查看器不执行 ICC 色彩管理。',
+                  ? '有损来源；显示解码后的像素，本查看器不执行 ICC 色彩管理。'
+                  : '显示解码后的像素；本查看器不执行 ICC 色彩管理。',
             ),
             if (exif) ...[
               const SizedBox(height: 5),
@@ -1186,7 +1202,7 @@ Future<void> showImagePropertiesDialog(
                 ),
               ),
             ],
-            if (diagnostics.metadataDiscarded || !exif) ...[
+            if (!diagnostics.readOnly && (diagnostics.metadataDiscarded || !exif)) ...[
               const SizedBox(height: 5),
               Text(
                 diagnostics.metadataDiscarded

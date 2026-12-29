@@ -1,7 +1,7 @@
 name: lumaleaf_viewer
 description: LumaLeaf Viewer - a calm local image viewer and light editor.
 publish_to: none
-version: 0.1.2
+version: 0.1.4
 
 environment:
   sdk: ^3.11.0
@@ -17,7 +17,7 @@ dependencies:
   quirewise_image:
     git:
       url: https://github.com/Quirewise/quirewise-image-sdk.git
-      ref: 9fca67619174ed94f624aad463fa885c9d9cd879
+      ref: b34905d94a5a38f36429516c8a6f565f62548381
       path: bindings/dart
   desktop_drop: ^0.5.0
   ffi: ^2.1.0

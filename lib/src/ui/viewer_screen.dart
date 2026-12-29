@@ -127,6 +127,7 @@ class _ViewerScreenState extends State<ViewerScreen>
   bool _stripOpen = false;
   bool _dragging = false;
   bool _windowMaximized = false;
+  bool _resumeAnimation = false;
   bool _closingWindow = false;
   bool _firstFrameReadyMarked = false;
 
@@ -267,6 +268,13 @@ class _ViewerScreenState extends State<ViewerScreen>
       }
     } else if (error == null) {
       _lastSeenError = null;
+    }
+    final displayed = _browser.current;
+    if (!_isEditing && displayed != null &&
+        _browser.frameSerial == _lastFrameSerial &&
+        displayed.snapshot.diagnostics.frameCount > 1 &&
+        _canvas.sourceSize != Size(displayed.width.toDouble(), displayed.height.toDouble())) {
+      _attachViewerImage(displayed);
     }
     if (_browser.frameSerial != _lastFrameSerial) {
       _lastFrameSerial = _browser.frameSerial;
@@ -1093,6 +1101,10 @@ class _ViewerScreenState extends State<ViewerScreen>
       _showToast('当前没有可编辑的图片。');
       return;
     }
+    if (current.snapshot.diagnostics.readOnly) {
+      _showToast('这张图片仅支持浏览，不能进入编辑。');
+      return;
+    }
     _saveCurrentViewerMemory();
     _hideEdgeArrows();
     final session = EditSession.pending(
@@ -1523,7 +1535,15 @@ class _ViewerScreenState extends State<ViewerScreen>
   }
 
   @override
+  void onWindowMinimize() {
+    _resumeAnimation = _browser.playing;
+    if (_resumeAnimation) _browser.togglePlayback();
+  }
+
+  @override
   void onWindowRestore() {
+    if (_resumeAnimation && !_browser.playing) _browser.togglePlayback();
+    _resumeAnimation = false;
     if (mounted) setState(() => _windowMaximized = false);
   }
 
@@ -1550,6 +1570,7 @@ class _ViewerScreenState extends State<ViewerScreen>
         title: title,
         bottomBarMode: _prefs.bottomBarMode,
         canRotate: canEdit,
+        readOnly: _browser.current?.snapshot.diagnostics.readOnly ?? false,
         canOpen: !_isEditing,
         overlay: overlay,
         maximized: _windowMaximized,
@@ -1594,6 +1615,9 @@ class _ViewerScreenState extends State<ViewerScreen>
       canvas: _canvas,
       c: c,
       image: image,
+      cancelRegion: _browser.engine.cancelRegion,
+      loadRegion: !editing && !_browser.loading && current != null && current.isPreview
+          ? (region) => _browser.renderRegion(current, region) : null,
       dark: _dark,
       transparentImage: !opaque,
       backdrop: _prefs.backdrop,
@@ -1660,6 +1684,9 @@ class _ViewerScreenState extends State<ViewerScreen>
         index: _browser.currentIndex,
         total: _browser.length,
         loading: _browser.loading,
+        playing: _browser.playing,
+        onTogglePlayback: _browser.togglePlayback,
+        onStepFrame: (delta) => unawaited(_browser.stepFrame(delta)),
         stripOpen: _stripOpen,
         canvas: _canvas,
         backdrop: _prefs.backdrop,

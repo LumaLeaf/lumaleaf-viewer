@@ -6,18 +6,25 @@
 <p align="center"><a href="https://github.com/LumaLeaf/lumaleaf-viewer/actions/workflows/ci.yml"><img src="https://github.com/LumaLeaf/lumaleaf-viewer/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a></p>
 <p align="center"><a href="README.zh-CN.md">简体中文</a> · <a href="docs/DESIGN.md">Design</a> · <a href="DEVELOPMENT.md">Build</a> · <a href="PRIVACY.md">Privacy</a></p>
 
+## Download LumaLeaf Viewer 0.1.4
+
+**[Windows x64 installer](https://github.com/LumaLeaf/lumaleaf-viewer/releases/download/v0.1.4/LumaLeaf-Viewer-v0.1.4-windows-x64-setup.exe)** · [Portable ZIP](https://github.com/LumaLeaf/lumaleaf-viewer/releases/download/v0.1.4/LumaLeaf-Viewer-v0.1.4-windows-x64-portable.zip) · [Release notes and checksums](https://github.com/LumaLeaf/lumaleaf-viewer/releases/tag/v0.1.4)
+
+The installer runs without administrator rights. It offers Start menu access, an optional desktop shortcut and optional **Open with** entries. For portable use, extract the entire ZIP to a new folder and run `lumaleaf_viewer.exe`. The interface is in Simplified Chinese. The binaries are unsigned and Windows may display a warning. Updates are manual.
+
 ![LumaLeaf Viewer showing the strelitzia demo image in a single unobstructed canvas](docs/images/viewer-light.png)
-
-## Official release 0.1.2
-
-**Download:** [LumaLeaf Viewer v0.1.2](https://github.com/LumaLeaf/lumaleaf-viewer/releases/latest) offers a **per-user Windows x64 installer** and a **portable ZIP**. Run the installer (no administrator rights needed) for Start menu access, an optional desktop shortcut and optional **Open with** registration for `.png`, `.jpg`, `.jpeg`, `.qwir` and `.qwb`, each with its own format icon; or extract the ZIP into a folder you can write to and run `lumaleaf_viewer.exe`, keeping the `data` folder and DLLs beside it. The interface is in Simplified Chinese. The Windows binary is unsigned, so SmartScreen may ask for confirmation. There is no automatic updater; the release notes list both downloads, SHA-256 checksums, changes, limitations and upgrade notes. You can also [build from source](#build-from-source).
 
 LumaLeaf Viewer is part of the open-source LumaLeaf family. It follows the visual system and quiet desktop shell of [LumaLeaf Reader](https://github.com/LumaLeaf/lumaleaf-reader), while doing one job for images: show them clearly, apply precise whole-canvas edits only when asked, and keep the original file untouched.
 
-## Installer, file associations and the Viewer identity
+## New in 0.1.4
 
-- **Per-user installer with ownership-aware cleanup.** The Inno Setup installer follows Reader's model: `%LOCALAPPDATA%\Programs\LumaLeaf Viewer`, lowest privileges, x64-compatible, English and Simplified Chinese setup languages, optional desktop shortcut, and a Start menu entry by default. The `openwith` task (checked by default) offers Viewer in the Windows **Open with** menu for every supported static image/project extension through a format-specific ProgID and its matching document icon. It also keeps the older shared `LumaLeaf.Viewer.Image` ProgID registered so a default chosen with 0.1.1 keeps opening files; it never changes a default app, `UserChoice` or another application's ProgID. Removing the task or uninstalling removes only Viewer's own entries while this installation still owns them; third-party Open with entries and Windows default choices survive. The finish page offers an unchecked, silent-safe **Default apps** settings link so you can promote Viewer yourself. See [Privacy](PRIVACY.md) for the exact registry values.
-- **A designed Viewer icon, not a recolored Reader mark.** The app icon is a deep aurora-teal rounded tile with the LumaLeaf folded leaf holding a sunlit landscape — the leaf and its light fold remain the family geometry. The four companion document icons are folded white sheets with the same leaf picture and one accent band per format: **PNG** aurora teal, **JPG** sun gold (also used for `.jpeg`), **QWIR** cobalt and **QWB** nebula violet. The original generic **IMG** sheet stays embedded as the legacy/fallback document icon. Windows shows a format's icon when Viewer is the chosen default handler for that format; a default chosen with 0.1.1 keeps working and can be selected again to pick up the new icon. Vector masters, rendered masters, ICO frames and light/dark size sheets are in [docs/brand](docs/brand/); the [0.1.2 notes](docs/releases/v0.1.2.md) cover the format icons, and earlier release notes remain archived.
+Large images open with an overview. Zoom or pan to load the visible detail. Supported PNG, JPEG, BMP, TIFF and BigTIFF files can use sequential scans or region reads. Properties shows the decoding path, bytes read and native session memory peak.
+
+Play APNG, GIF and lossless animated WebP, pause or step through frames, and turn TIFF pages from the bottom bar. Low-bit-depth and 16-bit PNGs display with 8-bit channels.
+
+Editing remains available for supported static 8-bit PNG and JPEG files and QWIR/QWB projects. Viewer keeps JPEG pixels in stored orientation. ICC conversion and exact transparency for associated-alpha TIFF are unavailable. Other WebP encodings may fail to open.
+
+The installer offers nine document icons for eleven extensions. Windows keeps your choice of default application. [Privacy](PRIVACY.md) lists the optional registrations.
 
 ## One canvas, nothing else between you and the picture
 
@@ -66,20 +73,20 @@ Transparent artwork uses a checker backdrop only inside its own rectangle, and e
 
 ## Current boundaries
 
-Quirewise Image SDK ABI 1 / 0.2.0 defines the real capability boundary. LumaLeaf Viewer does not emulate features the engine lacks, and browsing, thumbnails and editing all use that same local SDK.
+Viewer uses [Quirewise Image SDK 0.4.0](https://github.com/Quirewise/quirewise-image-sdk/releases/tag/v0.4.0) (ABI 1).
 
-| Area | In 0.1.2 | Not provided |
+| Area | In 0.1.4 | Not provided |
 |---|---|---|
-| Open | Static 8-bit PNG colour types 0/2/3/4/6 with `tRNS`; 8-bit JPEG (baseline and progressive where the decoder accepts it); QWIR/QWB detected by content | Animated/multi-frame PNG, 16-bit PNG, GIF, WebP, HEIC, AVIF, TIFF, RAW, colour management |
+| Open | PNG, JPEG, BMP, APNG, GIF, lossless animated WebP, TIFF/BigTIFF, QWIR and QWB, detected by content | HEIC, AVIF, RAW, ICC conversion and some codec variants |
 | Browse | One active picture, a same-directory raster sequence on safe local fixed drives, an on-demand thumbnail strip, optional one-ahead/one-behind prefetch in a separate worker | Recursive galleries, libraries/catalogues, cloud or UNC auto-expansion, browsing QWIR/QWB neighbours, tabs, a home page, persistent recents |
 | View | Fit, DPI-correct physical 100%, 2%–3200% zoom, pointer anchoring, pan, temporary 90° view rotation, light/dark, transparent backdrops, in-app focus | Arbitrary-angle view rotation, editing EXIF orientation automatically, OS-exclusive fullscreen, a persistent saved zoom per file on disk |
 | Edit | Whole-canvas crop, 90/180/270° rotation, rational nearest-neighbour scaling, grayscale and duplicate on one chosen instance, undo | Arbitrary-angle rotation, flip/mirror, per-instance transforms, smooth interpolation, blending, redo, cancelling a native call already in flight |
 | JPEG | Import; deterministic opaque-only export at the engine's built-in quality | Quality controls, chroma options, metadata or EXIF preservation, exporting transparency to JPEG |
 | Metadata | Diagnostics for provenance, lossy origin, dropped metadata, raw EXIF orientation and opacity; properties explains an ignored EXIF direction | Applying EXIF orientation, writing EXIF/ICC/XMP, or colour-managing profiles |
 | Project | Self-contained QWIR text and QWB binary save/reopen; instance menu when a project has layers; copy shares the selected resource | Cloud projects, collaboration, version history, redo branches |
-| Limits | Up to 8,192 px per side, 16,777,216 pixels, 128 MiB encoded bytes, 32 undo states (engine defaults) | Larger canvases, 32-bit hosts, background cancellation of an SDK call, code-signed binaries, automatic updates |
+| Limits | 128 MiB per input. Editing supports up to 8,192 px per side, 16,777,216 pixels and 32 undo states. Larger images can open read-only when the decoder and budget allow. | Unbounded full-frame decoding, 32-bit hosts, signed binaries, automatic updates |
 
-Edits live only in the current edit session until exported. The source path is never opened for writing. When an image is missing or rejected, the old committed frame remains visible where one exists and the error names the file; retrying a failed target is possible by navigating to it again. Because the native SDK calls are synchronous, cancelling or superseding work is implemented at the worker boundary: Viewer discards stale results and closes their resources, while a call already inside the SDK is allowed to finish. Viewer does not claim interruptible native decoding or rendering.
+When you switch files or move the viewport, Viewer requests cancellation of obsolete browse jobs and discards late results. WebP cancellation happens between frames. Some images need full decoding and may exceed the memory budget. If a detail request fails, the overview remains visible.
 
 See the [design notes](docs/DESIGN.md) for the visual and interaction model. The light, dark and transparent previews use the public artwork in [docs/samples](docs/samples); the edit preview uses a synthetic demo image. None comes from user files.
 
@@ -101,7 +108,7 @@ The Release application is `build\windows\x64\runner\Release\lumaleaf_viewer.exe
 Viewer uses the Dart FFI binding `quirewise_image` from the [Quirewise Image SDK](https://github.com/Quirewise/quirewise-image-sdk) and follows the patterns shown in its [Dart examples](https://github.com/Quirewise/quirewise-image-sdk/tree/main/examples/dart):
 
 - pass the native library path explicitly; the binding validates identity, ABI, and layout and has no search fallback;
-- detect PNG, JPEG, and QWIR/QWB from bytes, not names;
+- detect raster formats and QWIR/QWB projects by content and use read-only views and thumbnails for raster files.
 - keep the opened snapshot immutable for original-image comparison;
 - close snapshots, projects, and the runtime in order, and turn native failures into structured diagnostics;
 - place duplicates to the right of the current canvas (the same rule as `qwi_editor.dart`).
@@ -114,6 +121,6 @@ The interface reuses [LumaLeaf Design](https://github.com/LumaLeaf/lumaleaf-desi
 
 Viewer reads local files, writes only the export path you choose, and makes no network requests. Preferences are a single local `preferences.json`; an older `state.json` is read once as a dark-mode fallback when no preferences exist, then left byte-for-byte alone. Read [PRIVACY.md](PRIVACY.md) for the exact data stored on disk.
 
-Source code is [Apache-2.0](LICENSE). The bundled Quirewise Image SDK and its native dependencies are MIT-licensed; notices and full license texts are in [third_party/quirewise](third_party/quirewise) and are copied into `data\licenses\quirewise\` by the build. Flutter's build also writes the notices for Dart packages to `data\flutter_assets\NOTICES.Z`.
+Source code is [Apache-2.0](LICENSE). The SDK and native components in this source tree use Apache-2.0 and retain their earlier MIT grants. Their notices and full license texts are in [third_party/quirewise](third_party/quirewise) and are copied into `data\licenses\quirewise\` by the build. Flutter's build also writes the notices for Dart packages to `data\flutter_assets\NOTICES.Z`.
 
 [简体中文](README.zh-CN.md) · [Design](docs/DESIGN.md) · [Build](DEVELOPMENT.md) · [Privacy](PRIVACY.md) · [LumaLeaf on GitHub](https://github.com/LumaLeaf)

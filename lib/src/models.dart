@@ -25,6 +25,11 @@ enum ViewerExportFormat {
 enum ViewerSourceFormat {
   png('PNG'),
   jpeg('JPEG'),
+  apng('APNG'),
+  gif('GIF'),
+  webp('WebP'),
+  tiff('TIFF'),
+  bmp('BMP'),
   qwir('QWIR 工程'),
   qwb('QWB 工程'),
   rgba('RGBA 缓冲'),
@@ -36,7 +41,12 @@ enum ViewerSourceFormat {
 
   static ViewerSourceFormat parse(String? name) => switch (name) {
     'png' => png,
-    'jpeg' => jpeg,
+    'jpeg' || 'jpg' => jpeg,
+    'apng' => apng,
+    'gif' => gif,
+    'webp' => webp,
+    'tiff' || 'bigtiff' => tiff,
+    'bmp' => bmp,
     'irText' || 'qwir' => qwir,
     'irBinary' || 'qwb' => qwb,
     'rgba8' || 'rgba' => rgba,
@@ -46,6 +56,7 @@ enum ViewerSourceFormat {
   String get badge => switch (this) {
     png => 'PNG',
     jpeg => 'JPG',
+    apng || gif || webp || tiff || bmp => label,
     qwir => 'QIR',
     qwb => 'QWB',
     rgba => 'RGBA',
@@ -60,6 +71,7 @@ class ViewerEngineInfo {
     required this.abi,
     required this.sha256,
     required this.capabilities,
+    this.browseStats,
   });
 
   final String libraryPath;
@@ -67,6 +79,7 @@ class ViewerEngineInfo {
   final int abi;
   final String sha256;
   final List<String> capabilities;
+  final Map<String, int>? browseStats;
 
   Map<String, Object?> toMap() => <String, Object?>{
     'libraryPath': libraryPath,
@@ -74,6 +87,7 @@ class ViewerEngineInfo {
     'abi': abi,
     'sha256': sha256,
     'capabilities': capabilities,
+    'browseStats': browseStats,
   };
 
   factory ViewerEngineInfo.fromMap(Map<Object?, Object?> map) =>
@@ -82,6 +96,7 @@ class ViewerEngineInfo {
         version: map['version'] as String? ?? '',
         abi: (map['abi'] as num?)?.toInt() ?? 0,
         sha256: map['sha256'] as String? ?? '',
+        browseStats: (map['browseStats'] as Map?)?.cast<String, int>(),
         capabilities: (map['capabilities'] as List?)
                 ?.whereType<String>()
                 .toList(growable: false) ??
@@ -97,6 +112,13 @@ class ViewerDiagnostics {
     required this.exifOrientationPresent,
     required this.exifOrientation,
     required this.opaque,
+    this.readOnly = false,
+    this.frameIndex = 0,
+    this.frameCount = 1,
+    this.delayMs,
+    this.iterations = 1,
+    this.alphaLost = false,
+    this.bitDepthReduced = false,
   });
 
   final ViewerSourceFormat source;
@@ -105,6 +127,15 @@ class ViewerDiagnostics {
   final bool exifOrientationPresent;
   final int exifOrientation;
   final bool opaque;
+  final bool readOnly;
+  final int frameIndex;
+  final int frameCount;
+  final int? delayMs;
+  final int? iterations;
+  final bool alphaLost;
+  final bool bitDepthReduced;
+
+  bool get animated => delayMs != null;
 
   Map<String, Object?> toMap() => <String, Object?>{
     'source': source.name,
@@ -113,6 +144,13 @@ class ViewerDiagnostics {
     'exifOrientationPresent': exifOrientationPresent,
     'exifOrientation': exifOrientation,
     'opaque': opaque,
+    'readOnly': readOnly,
+    'frameIndex': frameIndex,
+    'frameCount': frameCount,
+    'delayMs': delayMs,
+    'iterations': iterations,
+    'alphaLost': alphaLost,
+    'bitDepthReduced': bitDepthReduced,
   };
 
   factory ViewerDiagnostics.fromMap(Map<Object?, Object?> map) =>
@@ -123,6 +161,13 @@ class ViewerDiagnostics {
         exifOrientationPresent: map['exifOrientationPresent'] == true,
         exifOrientation: (map['exifOrientation'] as num?)?.toInt() ?? 0,
         opaque: map['opaque'] == true,
+        readOnly: map['readOnly'] == true,
+        frameIndex: map['frameIndex'] as int? ?? 0,
+        frameCount: map['frameCount'] as int? ?? 1,
+        delayMs: map['delayMs'] as int?,
+        iterations: map.containsKey('iterations') ? map['iterations'] as int? : 1,
+        alphaLost: map['alphaLost'] == true,
+        bitDepthReduced: map['bitDepthReduced'] == true,
       );
 }
 
@@ -211,7 +256,9 @@ class ViewerSnapshotView {
 }
 
 class ViewerFrame {
-  const ViewerFrame({required this.snapshot, required this.rgba});
+  const ViewerFrame({required this.snapshot, required this.rgba, this.rasterWidth, this.rasterHeight});
+  final int? rasterWidth;
+  final int? rasterHeight;
 
   final ViewerSnapshotView snapshot;
   final Uint8List rgba;
@@ -236,6 +283,12 @@ const List<String> viewerOpenExtensions = <String>[
   'png',
   'jpg',
   'jpeg',
+  'apng',
+  'gif',
+  'webp',
+  'tif',
+  'tiff',
+  'bmp',
   'qwir',
   'qwb',
 ];

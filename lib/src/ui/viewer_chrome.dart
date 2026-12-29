@@ -30,6 +30,7 @@ class ViewerTopBar extends StatelessWidget {
     required this.onClose,
     required this.maximized,
     this.canRotate = true,
+    this.readOnly = false,
     this.canOpen = true,
     this.overlay = false,
     this.onTitlePanStart,
@@ -52,6 +53,7 @@ class ViewerTopBar extends StatelessWidget {
   final VoidCallback onClose;
   final bool maximized;
   final bool canRotate;
+  final bool readOnly;
   final bool canOpen;
   final bool overlay;
   final VoidCallback? onTitlePanStart;
@@ -164,10 +166,10 @@ class ViewerTopBar extends StatelessWidget {
                         const SizedBox(width: 2),
                         ViewerTextButton(
                           c: c,
-                          label: '编辑',
-                          leading: Icons.edit_outlined,
-                          tooltip: '进入编辑（E）',
-                          enabled: canRotate,
+                          label: readOnly ? '只读' : '编辑',
+                          leading: readOnly ? Icons.visibility_outlined : Icons.edit_outlined,
+                          tooltip: readOnly ? '此格式仅支持浏览' : '进入编辑（E）',
+                          enabled: canRotate && !readOnly,
                           height: 30,
                           padding: const EdgeInsets.symmetric(horizontal: 8),
                           fontSize: 13,
@@ -381,6 +383,9 @@ class ViewerBottomBar extends StatelessWidget {
     required this.sliderDragActive,
     required this.sliderFocused,
     required this.sliderFocusNode,
+    required this.playing,
+    required this.onTogglePlayback,
+    required this.onStepFrame,
     required this.onToggleStrip,
     required this.onFit,
     required this.onActual,
@@ -410,6 +415,9 @@ class ViewerBottomBar extends StatelessWidget {
   final bool sliderDragActive;
   final bool sliderFocused;
   final FocusNode sliderFocusNode;
+  final bool playing;
+  final VoidCallback onTogglePlayback;
+  final ValueChanged<int> onStepFrame;
   final VoidCallback onToggleStrip;
   final VoidCallback onFit;
   final VoidCallback onActual;
@@ -430,6 +438,7 @@ class ViewerBottomBar extends StatelessWidget {
       switch (image.snapshot.diagnostics.source) {
         ViewerSourceFormat.png => 'PNG',
         ViewerSourceFormat.jpeg => 'JPEG',
+        ViewerSourceFormat.apng || ViewerSourceFormat.gif || ViewerSourceFormat.webp || ViewerSourceFormat.tiff || ViewerSourceFormat.bmp => image.snapshot.diagnostics.source.label,
         ViewerSourceFormat.qwir => 'QWIR',
         ViewerSourceFormat.qwb => 'QWB',
         ViewerSourceFormat.rgba => 'RGBA',
@@ -462,6 +471,9 @@ class ViewerBottomBar extends StatelessWidget {
               ? 80.0
               : (constraints.maxWidth < 1300 ? 112.0 : 144.0);
           final muted = c.textSecondary;
+          final facts = image.snapshot.diagnostics;
+          final sequence = facts.frameCount > 1;
+          final unit = facts.animated ? '帧' : '页';
           return Row(
             children: [
               Expanded(
@@ -501,6 +513,31 @@ class ViewerBottomBar extends StatelessWidget {
                         ),
                       ),
                     ),
+                    if (sequence) ...[
+                      const SizedBox(width: 6),
+                      if (facts.animated)
+                        ViewerIconButton(
+                          c: c, size: 26, iconSize: 16,
+                          icon: playing ? Icons.pause : Icons.play_arrow,
+                          tooltip: playing ? '暂停动画' : '播放动画',
+                          enabled: !loading, onTap: onTogglePlayback,
+                        ),
+                      ViewerIconButton(
+                        c: c, size: 26, iconSize: 16, icon: Icons.chevron_left,
+                        tooltip: '上一$unit',
+                        enabled: !loading && facts.frameIndex > 0,
+                        onTap: () => onStepFrame(-1),
+                      ),
+                      Text('${facts.frameIndex + 1} / ${facts.frameCount} $unit',
+                        style: T.numSm.copyWith(fontSize: 11.5, color: muted)),
+                      ViewerIconButton(
+                        c: c, size: 26, iconSize: 16, icon: Icons.chevron_right,
+                        tooltip: '下一$unit',
+                        enabled: !loading && facts.frameIndex + 1 < facts.frameCount,
+                        onTap: () => onStepFrame(1),
+                      ),
+                    ],
+                    if (!sequence || constraints.maxWidth >= 1050) ...[
                     const SizedBox(width: 12),
                     Icon(Icons.aspect_ratio, size: 13, color: muted),
                     const SizedBox(width: 4),
@@ -515,6 +552,7 @@ class ViewerBottomBar extends StatelessWidget {
                       formatBytes(image.fileSize),
                       style: T.numSm.copyWith(fontSize: 11.5, color: muted),
                     ),
+                    ],
                     if (!image.opaque) ...[
                       const SizedBox(width: 4),
                       ViewerIconButton(

@@ -72,6 +72,11 @@ class BrowserSession extends ChangeNotifier {
   int _frameSerial = 0;
   bool _disposed = false;
 
+  Timer? _frameTimer;
+  int _iteration = 0;
+  bool _playing = false;
+  bool get playing => _playing;
+
   Timer? _prefetchTimer;
   int _prefetchGeneration = 0;
   Set<String> _prefetchTargets = <String>{};
@@ -161,6 +166,7 @@ class BrowserSession extends ChangeNotifier {
   }
 
   Future<void> _openGroup(ViewerSequence seq) async {
+    _leaveSource();
     final token = ++_requestSerial;
     final pending = _PendingOpen(seq);
     _pendingOpen = pending;
@@ -283,15 +289,36 @@ class BrowserSession extends ChangeNotifier {
     _schedulePrefetch();
   }
 
-  Future<_DecodeOutcome> _decodePath(String path) async {
+  bool _changingFrame = false;
+
+  Future<ui.Image?> renderRegion(BrowserImageRecord record, BrowseRegion region) async {
+    if (_disposed || _loading || _changingFrame || !identical(record, _current)) return null;
+    try {
+      final data = await engine.decodeLatest(record.path,
+          frame: record.snapshot.diagnostics.frameIndex, region: region);
+      if (_disposed || !identical(record, _current) || data == null ||
+          data.rasterWidth != region.width || data.rasterHeight != region.height ||
+          data.snapshot.width != record.width || data.snapshot.height != record.height) { return null; }
+      return await _imageDecoder(region.width, region.height, data.rgba);
+    } catch (_) {
+      if (!_disposed && !_loading && identical(record, _current)) {
+        _notice = '无法加载此区域的高清画面，已保留预览。';
+        _noticeSerial++;
+        notifyListeners();
+      }
+      return null;
+    }
+  }
+
+  Future<_DecodeOutcome> _decodePath(String path, {int? frame}) async {
     final serial = ++_decodeSerial;
     try {
-      final data = await engine.decodeLatest(path);
+      final data = await engine.decodeLatest(path, frame: frame);
       if (serial != _decodeSerial) return const _DecodeOutcome.superseded();
       if (data == null) return const _DecodeOutcome.superseded();
       final image = await _imageDecoder(
-        data.snapshot.width,
-        data.snapshot.height,
+        data.rasterWidth ?? data.snapshot.width,
+        data.rasterHeight ?? data.snapshot.height,
         data.rgba,
       );
       if (serial != _decodeSerial) {
@@ -340,7 +367,7 @@ class BrowserSession extends ChangeNotifier {
     _error = null;
     _failedPath = null;
     if (old != null) {
-      if (pathKey(old.path) != pathKey(record.path)) {
+      if (!old.isPreview && pathKey(old.path) != pathKey(record.path)) {
         cache.put(pathKey(old.path), old);
       } else {
         old.image.dispose();
@@ -348,9 +375,95 @@ class BrowserSession extends ChangeNotifier {
     }
     _frameSerial++;
     if (newGroup) _groupSerial++;
+    _iteration = 0;
+    final facts = record.snapshot.diagnostics;
+    _playing = facts.animated && facts.frameCount > 1;
+    _scheduleFrame();
     notifyListeners();
     _cancelPrefetch();
     _schedulePrefetch();
+  }
+
+  void _leaveSource() {
+    _changingFrame = false;
+    _frameTimer?.cancel();
+    _playing = false;
+    engine.releaseSource();
+  }
+
+  void togglePlayback() {
+    final facts = _current?.snapshot.diagnostics;
+    if (_disposed || _loading || facts == null || !facts.animated ||
+        facts.frameCount < 2) {
+      return;
+    }
+    _playing = !_playing;
+    if (_playing) {
+      if (facts.frameIndex == facts.frameCount - 1) {
+        _iteration = 0;
+        unawaited(_showFrame(0));
+      } else {
+        _scheduleFrame();
+      }
+    } else {
+      _frameTimer?.cancel();
+      _requestSerial++;
+    }
+    notifyListeners();
+  }
+
+  void _scheduleFrame() {
+    _frameTimer?.cancel();
+    if (!_playing) return;
+    final facts = _current!.snapshot.diagnostics;
+    final last = facts.frameIndex == facts.frameCount - 1;
+    final iterations = facts.iterations;
+    if (last && iterations != null && _iteration + 1 >= iterations) {
+      _playing = false;
+      return;
+    }
+    _frameTimer = Timer(Duration(milliseconds: facts.delayMs!.clamp(16, 0x7fffffff)), () {
+      if (last) _iteration++;
+      unawaited(_showFrame(last ? 0 : facts.frameIndex + 1));
+    });
+  }
+
+  Future<void> stepFrame(int delta) async {
+    final facts = _current?.snapshot.diagnostics;
+    if (_disposed || _loading || facts == null || facts.frameCount < 2) return;
+    final index = facts.frameIndex + delta;
+    if (index < 0 || index >= facts.frameCount) return;
+    _frameTimer?.cancel();
+    _playing = false;
+    _iteration = 0;
+    notifyListeners();
+    await _showFrame(index);
+  }
+
+  // A page/frame changes only the displayed pixels. It must not move the
+  // directory cursor, evict neighbours, restart prefetch or reset zoom.
+  Future<void> _showFrame(int index) async {
+    final previous = _current!;
+    final token = ++_requestSerial;
+    _changingFrame = true;
+    final outcome = await _decodePath(previous.path, frame: index);
+    if (token == _requestSerial) _changingFrame = false;
+    if (_disposed || token != _requestSerial || outcome.superseded) {
+      outcome.record?.image.dispose();
+      return;
+    }
+    if (outcome.error != null) {
+      _playing = false;
+      _error = outcome.error;
+      _failedPath = previous.path;
+    } else {
+      _current = outcome.record!;
+      previous.image.dispose();
+      _error = null;
+      _failedPath = null;
+      _scheduleFrame();
+    }
+    notifyListeners();
   }
 
   void _afterNewGroupCommit() {
@@ -373,6 +486,7 @@ class BrowserSession extends ChangeNotifier {
     if (target < 0 || target >= _sequence.length) {
       return;
     }
+    _leaveSource();
     final token = ++_requestSerial;
     _pendingIndex = target;
     _loading = true;
@@ -393,6 +507,7 @@ class BrowserSession extends ChangeNotifier {
       return;
     }
     if (index < 0 || index >= _sequence.length) return;
+    _leaveSource();
     final token = ++_requestSerial;
     _pendingIndex = index;
     _loading = true;
@@ -475,6 +590,7 @@ class BrowserSession extends ChangeNotifier {
     final index = _displayedIndex;
     final oldKey = pathKey(path);
     if (cache.containsKey(oldKey)) cache.remove(oldKey);
+    _leaveSource();
     final token = ++_requestSerial;
     _pendingIndex = index;
     _loading = true;
@@ -504,6 +620,7 @@ class BrowserSession extends ChangeNotifier {
   /// released; the reusable worker remains parked until another group opens.
   void closeGroup() {
     if (_disposed || !hasSession) return;
+    _leaveSource();
     _requestSerial++;
     _decodeSerial++;
     _pendingIndex = null;
@@ -643,6 +760,7 @@ class BrowserSession extends ChangeNotifier {
     ViewerException? error,
   ) {
     if (_disposed || data == null || !_isPrefetchStillWanted(path)) return;
+    if (data.rasterWidth != null && data.rasterWidth != data.snapshot.width) return;
     final key = pathKey(path);
     if (cache.containsKey(key)) return;
     unawaited(_decodePrefetched(path, data));
@@ -652,8 +770,8 @@ class BrowserSession extends ChangeNotifier {
     ui.Image? image;
     try {
       image = await _imageDecoder(
-        data.snapshot.width,
-        data.snapshot.height,
+        data.rasterWidth ?? data.snapshot.width,
+        data.rasterHeight ?? data.snapshot.height,
         data.rgba,
       );
     } catch (_) {
@@ -684,6 +802,7 @@ class BrowserSession extends ChangeNotifier {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _frameTimer?.cancel();
     _requestSerial++;
     _decodeSerial++;
     _prefetchGeneration++;

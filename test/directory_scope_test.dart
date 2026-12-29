@@ -54,10 +54,10 @@ void main() {
 
   group('candidate and format predicates', () {
     test('only raster extensions are directory candidates', () {
-      for (final name in <String>['a.png', 'a.PNG', 'b.jpg', 'b.JPEG', r'C:\x\c.png']) {
+      for (final name in <String>['a.png', 'a.PNG', 'b.jpg', 'b.JPEG', 'x.apng', 'a.gif', 'a.WEBP', 'a.bmp', 'x.TIF', 'x.tiff', r'C:\x\c.png']) {
         expect(isRasterCandidateExtension(name), isTrue, reason: name);
       }
-      for (final name in <String>['a.qwir', 'a.qwb', 'a.gif', 'a.webp', 'a.bmp', 'noextension']) {
+      for (final name in <String>['a.qwir', 'a.qwb', 'noextension']) {
         expect(isRasterCandidateExtension(name), isFalse, reason: name);
       }
     });
@@ -66,7 +66,7 @@ void main() {
       expect(isProjectExtension('design.QWB'), isTrue);
       expect(isProjectExtension('design.qwir'), isTrue);
       expect(isSupportedOpenExtension('x.png'), isTrue);
-      expect(isSupportedOpenExtension('x.tiff'), isFalse);
+      expect(isSupportedOpenExtension('x.tiff'), isTrue);
     });
 
     test('cloud path heuristic recognizes common synced folder names', () {

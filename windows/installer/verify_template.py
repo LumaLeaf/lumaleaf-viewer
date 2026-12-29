@@ -24,7 +24,7 @@ RUNNER_RC = ROOT / "windows" / "runner" / "Runner.rc"
 RESOURCES = ROOT / "windows" / "runner" / "resources"
 
 REGISTERED_NAME = "LumaLeaf Viewer"
-EXTENSIONS = (".png", ".jpg", ".jpeg", ".qwir", ".qwb")
+EXTENSIONS = (".png", ".jpg", ".jpeg", ".apng", ".gif", ".webp", ".tif", ".tiff", ".bmp", ".qwir", ".qwb")
 ICON_SIZES = {16, 20, 24, 32, 40, 48, 64, 96, 128, 256}
 LEGACY = {
     "prog_id": "LumaLeaf.Viewer.Image",
@@ -44,6 +44,16 @@ FORMATS = (
      "image_document_qwir.ico", "QWIR project", ("#2562DA", "#1B47A8")),
     ("QWB", (".qwb",), "LumaLeaf.Viewer.QWB", "IDI_IMAGE_DOCUMENT_QWB",
      "image_document_qwb.ico", "QWB project", ("#6A4FD0", "#4E33A8")),
+    ("APNG", (".apng",), "LumaLeaf.Viewer.APNG", "IDI_IMAGE_DOCUMENT_APNG",
+     "image_document_apng.ico", "APNG image", ("#0E9C84", "#06685E")),
+    ("GIF", (".gif",), "LumaLeaf.Viewer.GIF", "IDI_IMAGE_DOCUMENT_GIF",
+     "image_document_gif.ico", "GIF image", ("#6A4FD0", "#4E33A8")),
+    ("WEBP", (".webp",), "LumaLeaf.Viewer.WEBP", "IDI_IMAGE_DOCUMENT_WEBP",
+     "image_document_webp.ico", "WebP image", ("#2562DA", "#1B47A8")),
+    ("TIFF", (".tif", ".tiff"), "LumaLeaf.Viewer.TIFF", "IDI_IMAGE_DOCUMENT_TIFF",
+     "image_document_tiff.ico", "TIFF image", ("#B26A10", "#8A4E08")),
+    ("BMP", (".bmp",), "LumaLeaf.Viewer.BMP", "IDI_IMAGE_DOCUMENT_BMP",
+     "image_document_bmp.ico", "BMP image", ("#B26A10", "#8A4E08")),
 )
 CHECKS = 0
 

@@ -28,13 +28,13 @@ class ViewerException implements Exception {
       return '当前画布包含透明或半透明像素，不能导出为 JPEG。请改用 PNG；透明度和颜色会无损保留。';
     }
     if (token == 'png.animated') {
-      return '这是动画 PNG。当前图片引擎只支持静态 8 位 PNG。';
+      return '动画 PNG 仅供浏览，不能进入编辑。';
     }
     if (token == 'png.multi_frame') {
-      return '这个 PNG 包含多帧，当前图片引擎只支持单帧静态图片。';
+      return '多帧 PNG 仅供浏览，不能进入编辑。';
     }
     if (token == 'png.bit_depth' || token == 'lowdepth') {
-      return '当前图片引擎只支持 8 位 PNG，无法打开这个位深的文件。';
+      return '编辑仅支持 8 位 PNG。';
     }
     if (token == 'png.color_type') {
       return '这个 PNG 的通道组合不受当前图片引擎支持。';
@@ -43,7 +43,7 @@ class ViewerException implements Exception {
       return '当前图片引擎只支持 8 位 JPEG。';
     }
     if (token == 'png.signature' || code == 'unsupported') {
-      return '无法识别这个文件。请选择静态 8 位 PNG、8 位 JPEG，或 QWIR/QWB 工程。';
+      return '不支持这个文件的格式或编码。可打开 PNG、JPEG、APNG、GIF、无损动画 WebP、BMP、TIFF 或 QWIR/QWB 工程。';
     }
     if (token == 'crop.out_of_bounds' || token == 'crop.region') {
       return '裁剪区域必须完整位于画布内，且宽高至少为 1 像素。';
@@ -51,8 +51,11 @@ class ViewerException implements Exception {
     if (token == 'scale.ratio') {
       return '缩放比例必须是正数。';
     }
+    if (token.startsWith('budget.') || token == 'view.fallback') {
+      return '此图片的解码方式或所需内存超出浏览预算，无法显示当前画面。';
+    }
     if (code == 'tooLarge' || token.startsWith('limit.') || token == 'input.too_large') {
-      return '图片超过当前引擎上限：每边最多 8192 像素，总计最多 16,777,216 像素；输入文件最多 128 MB。';
+      return '图片超过当前操作的限制。输入文件最多 128 MiB，编辑时每边最多 8192 像素，总计最多 16,777,216 像素。';
     }
     if (code == 'malformed' || code == 'outOfRange' || token.startsWith('jpeg.')) {
       return '文件内容损坏、被截断，或不符合当前支持的格式。';
