@@ -2,17 +2,17 @@
 
 English · [简体中文](PRIVACY.zh-CN.md) · [Viewer](README.md)
 
-LumaLeaf Viewer 0.1.4 opens and edits images on your computer. It does not require an account and makes no network requests. LumaLeaf receives no images, thumbnails, file names, paths, usage events, or crash reports from the application. There is no telemetry, analytics SDK, advertising identifier, remote-image fetcher, update checker, or cloud service in the application.
+LumaLeaf Viewer 0.1.5 opens and edits images on your computer. It does not require an account and makes no network requests. LumaLeaf receives no images, thumbnails, file names, paths, usage events, or crash reports from the application. There is no telemetry, analytics SDK, advertising identifier, remote-image fetcher, update checker, or cloud service in the application.
 
 ## Files on your computer
 
 - **Opened files are read-only.** They are read and decoded locally into memory. Viewer never opens the source path for writing. Rotating, cropping, scaling, grayscale, duplicating, undo and original comparison only change the current in-memory edit session. Temporary view rotation (`R`), zoom and pan never modify any file and are not persisted to disk.
-- **Exports are a new copy.** Viewer writes only after you choose a format and save location. It refuses the path of the opened source file. If you choose another existing file, the standard Windows save dialog asks before replacing it. Viewer encodes first, creates the destination folder if needed, writes a sibling `…<pid>.lumaleaf.tmp` file, flushes it, then renames it to the target. On failure it removes the temporary file; the source and any edit still in memory are not discarded. A copy is not written back to the source.
-- **Window title.** Windows shows the current file's name in the Viewer window title/taskbar through your normal Windows profile. Viewer does not send it anywhere. The 0.1.4 interface has no copy-to-clipboard, upload or sharing action.
+- **Editor exports are a new copy.** Viewer writes only after you choose a format and save location. It refuses the path of the opened source file. If you choose another existing file, the standard Windows save dialog asks before replacing it. Viewer encodes first, creates the destination folder if needed, writes a sibling `…<pid>.lumaleaf.tmp` file, flushes it, then renames it to the target. On failure it removes the temporary file; the source and any edit still in memory are not discarded. A copy is not written back to the source.
+- **Window title.** Windows shows the current file's name in the Viewer window title/taskbar through your normal Windows profile. Viewer does not send it anywhere. The 0.1.5 interface has no copy-to-clipboard, upload or sharing action.
 
 ## Installer, shortcuts and file associations
 
-The v0.1.4 build supports two forms. The **portable ZIP** does not write registry associations or install shortcuts. The optional **per-user installer** installs files under `%LOCALAPPDATA%\Programs\LumaLeaf Viewer` (or a folder you choose) and never requests administrator rights.
+The v0.1.5 build supports two forms. The **portable ZIP** does not write registry associations or install shortcuts. The optional **per-user installer** installs files under `%LOCALAPPDATA%\Programs\LumaLeaf Viewer` (or a folder you choose) and never requests administrator rights.
 
 - **Shortcuts and uninstaller.** The wizard's default Start menu shortcut and optional desktop shortcut point to the installed `lumaleaf_viewer.exe`. Inno Setup creates `unins000.exe` and the standard per-user uninstall information so Windows Settings → Installed apps can remove the program. Shortcuts and the uninstaller only reference the installed program files.
 - **Optional Open with registration.** If the `openwith` task is selected (checked by default in the interactive installer), the installer writes these HKCU values so supported documents appear in Windows' Open with menu. It does not write file-extension default values, `Explorer\FileExts\…\UserChoice`, or another application's ProgID:
@@ -93,4 +93,8 @@ Flutter, LumaLeaf Design and the plugins `window_manager`, `file_selector`, `des
 
 ## Changes
 
-This statement applies to LumaLeaf Viewer 0.1.4. If a later change affects stored data, network behaviour, or sharing, this document and its Chinese counterpart must be updated in the same change.
+This statement applies to LumaLeaf Viewer 0.1.5. If a later change affects stored data, network behaviour, or sharing, this document and its Chinese counterpart must be updated in the same change.
+
+## Image information and animation copies
+
+Exports from More require a new filename. PNG cleanup can remove EXIF, text and time chunks. Unknown chunks and visible pixels may still contain personal information. The editor defaults to pixel-only PNG export. Keeping text and time may include personal information in the copy. Animation previews stay in memory.

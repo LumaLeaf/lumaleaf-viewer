@@ -127,7 +127,8 @@ class BrowseSource {
     final editable =
         !outsideEditor &&
         timing == null &&
-        info.bitDepth == 8 &&
+        (info.bitDepth == 8 ||
+            (info.bitDepth == 16 && source == ViewerSourceFormat.png)) &&
         (source == ViewerSourceFormat.png || source == ViewerSourceFormat.jpeg);
     final plan = await timeline?.info();
     return ViewerFrame(

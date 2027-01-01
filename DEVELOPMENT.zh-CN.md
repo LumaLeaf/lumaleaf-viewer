@@ -101,8 +101,9 @@ flutter build windows --release
 | `test/browser_session_test.dart` / `thumbnail_controller_test.dart` | 立即首帧、固定选择、latest-wins、失败遍历、旧帧保留/重试、LRU 命中不重解码、释放/dispose、独立预取引擎、缩略图合批/淘汰/重载/worker 关闭。 |
 | `test/directory_scope_test.dart` | 自然排序、栅格候选规则、云目录/UNC 拒绝与真实临时目录、工程不扩展、序列不变量。 |
 | `test/crop_geometry_test.dart` / `models_test.dart` | 裁剪手柄/限制/映射；尺寸、缩放/字节格式化、路径/快照/诊断 wire 映射、异常消息。 |
-| `test/real_engine_test.dart` | **真实 DLL + worker：** ABI1/版本0.4.0/SHA/45 能力；透明 PNG、灰度重绑定、撤销、JPEG 透明度拒绝、EXIF 只诊断不应用、旋转/缩放/裁剪/撤销、PNG/JPEG/QWIR/QWB 往返、复制共享资源保存、编辑器拒绝动画和 16 位输入、关闭语义。 |
-| `test/real_browser_test.dart` | **真实浏览/缩略图 worker：** 样张元数据、真实临时目录自然序列与按需邻居、无效目标保留旧帧、QWIR 显式工程、EXIF 报告但不应用、有界缩略图 RGBA + 解码 `ui.Image`、真实编辑旋转与源字节保持。  核对 APNG/GIF/WebP 合成像素、TIFF 页面尺寸、有限循环、16 位 PNG 预览与只读状态。 |
+| `test/precision_test.dart` | 16 位像素回读、精细旋转撤销、元数据策略、APNG 合成与帧导出。 |
+| `test/real_engine_test.dart` | **真实 DLL + worker：** ABI1/版本0.5.0/SHA/52 能力；透明 PNG、灰度重绑定、撤销、JPEG 透明度拒绝、EXIF 只诊断不应用、旋转/缩放/裁剪/撤销、PNG/JPEG/QWIR/QWB 往返、复制共享资源保存、编辑器拒绝动画和截断输入、关闭语义。 |
+| `test/real_browser_test.dart` | **真实浏览/缩略图 worker：** 样张元数据、真实临时目录自然序列与按需邻居、无效目标保留旧帧、QWIR 显式工程、EXIF 报告但不应用、有界缩略图 RGBA + 解码 `ui.Image`、真实编辑旋转与源字节保持。  核对 APNG/GIF/WebP 合成像素、TIFF 页面尺寸、有限循环、16 位 PNG 预览与编辑资格。 |
 | `test/support/` | 确定性 fake 引擎/文档/邻居/缩略图提供器与 widget harness。Fake 只供测试；harness 用 `tester.runAsync` 推进真实异步片段，挂根 RepaintBoundary 供像素断言，不写用户偏好。 |
 
 添加需要真实 codec/文件工作的 widget 测试时请记住 `testWidgets` 使用 fake async：`RepaintBoundary.toImage`/真实 IO 放进 `tester.runAsync`，或使用同步临时目录清理；适当时用 `createTempSync`。不要在 fake async 测试体中 `await File.exists()` 只为了断言输出；导出已用真实异步推进后再用 `existsSync`/`lengthSync`。持久计时器（提示、边缘隐藏、预取防抖）必须由 widget/会话生命周期取消。
@@ -116,7 +117,9 @@ flutter build windows --release
 
 ## 原生引擎与 DLL
 
-随附的 `third_party/quirewise/quirewise_image_sdk.dll` 是自包含 Windows x64 DLL（SHA-256 `5a18e2d904c9535f2705d18ab5d64621a8cb36a62c6033b73cbb283f2fd71e24`，仅导入 `KERNEL32.dll` 与 `msvcrt.dll`）。`QuirewiseImageRuntime.load` 计算 SHA-256 并在属性对话框显示它；测试断言 ABI 1、版本 0.4.0 与 45 项能力。准确的上游固定修订、发行包与限制在 [third_party/quirewise/UPSTREAM.md](third_party/quirewise/UPSTREAM.md)。
+随附的 `third_party/quirewise/quirewise_image_sdk.dll` 是自包含 Windows x64 DLL（SHA-256 `d0e732b98aeaa557d2af00ade0fb60607b1d45fe0309954553cea6c31f552c47`，仅导入 `KERNEL32.dll` 与 `msvcrt.dll`）。`QuirewiseImageRuntime.load` 计算 SHA-256 并在属性对话框显示它；测试断言 ABI 1、版本 0.5.0 与 52 项能力。准确的上游固定修订、发行包与限制在 [third_party/quirewise/UPSTREAM.md](third_party/quirewise/UPSTREAM.md)。
+
+要从已校验的 SDK 压缩包重建随附的单文件 DLL，请参阅[链接步骤](third_party/quirewise/UPSTREAM.md#reproduction-and-verification)。
 
 要在 Windows 上使用 PATH 中的 MinGW-w64、CMake、Ninja 与 Git 从源码重建：
 
@@ -151,8 +154,8 @@ SDK 的 `examples/dart` 是 CLI，不提供 Viewer 的 worker 生命周期、DPI
 
 ```powershell
 flutter build windows --release
-./windows/installer/build.ps1 -Version v0.1.4 -SourceDir 'build\windows\x64\runner\Release' -OutputDir 'dist'
-./tools/package_windows.ps1 -PayloadDir 'build\windows\x64\runner\Release' -OutputDir 'dist' -InstallerPath 'dist\LumaLeaf-Viewer-v0.1.4-windows-x64-setup.exe'
+./windows/installer/build.ps1 -Version v0.1.5 -SourceDir 'build\windows\x64\runner\Release' -OutputDir 'dist'
+./tools/package_windows.ps1 -PayloadDir 'build\windows\x64\runner\Release' -OutputDir 'dist' -InstallerPath 'dist\LumaLeaf-Viewer-v0.1.5-windows-x64-setup.exe'
 ```
 
 它从 `pubspec.yaml` 读取版本，拒绝缺少 exe、AOT `app.so`、Quirewise DLL、SDK 许可或 Flutter 声明的载荷，也拒绝 `.pdb`、`.log`、`.zip`、本地状态、安装标记或 `.agent` 文件；生成 `dist\LumaLeaf-Viewer-v<version>-windows-x64-portable.zip`，校验可选安装器文件名并把两个 SHA-256 行写入 `dist\SHA256SUMS.txt`，存在 `GITHUB_OUTPUT` 时输出步骤结果。
@@ -162,7 +165,7 @@ flutter build windows --release
 `windows/installer/viewer.iss` 沿用 Reader 的安装器模式：用固定并经校验的编译器编译 Inno Setup 6.7.4；`PrivilegesRequired=lowest`、x64 兼容、Windows 10+、默认安装到 `%LOCALAPPDATA%\Programs\LumaLeaf Viewer`、英文与简体中文提示、开始菜单快捷方式、可选桌面快捷方式以及默认勾选的 `openwith` 任务。构建命令：
 
 ```powershell
-./windows/installer/build.ps1 -Version v0.1.4 -SourceDir 'build\windows\x64\runner\Release' -OutputDir 'dist'
+./windows/installer/build.ps1 -Version v0.1.5 -SourceDir 'build\windows\x64\runner\Release' -OutputDir 'dist'
 ```
 
 安装 EXE、安装后的 Viewer exe、卸载程序与程序图标尚未签名；测试安装使用同一二进制契约而不改动真实默认应用。编译器在构建前校验 Release exe 的 `ProductVersion` 等于请求的数字版本。生成的安装器为 `dist\LumaLeaf-Viewer-v<version>-windows-x64-setup.exe`；`-TestBuild -TestAppId ... -TestTag ...` 生成不带快捷方式/启动入口、使用自定义 AppId 与临时注册根目录的测试安装器。
@@ -173,7 +176,7 @@ flutter build windows --release
 
 ```powershell
 python windows/installer/verify_template.py
-./windows/installer/test-association.ps1 -SourceDir 'build\windows\x64\runner\Release' -Version 0.1.4
+./windows/installer/test-association.ps1 -SourceDir 'build\windows\x64\runner\Release' -Version 0.1.5
 ./windows/installer/test.ps1 -OldSourceDir '<older release payload>' -NewSourceDir 'build\windows\x64\runner\Release'
 ```
 

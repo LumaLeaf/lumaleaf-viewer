@@ -70,17 +70,19 @@ void main() {
     expect(current.snapshot.diagnostics.source, ViewerSourceFormat.png);
     expect(current.snapshot.diagnostics.opaque, isTrue);
     expect(current.snapshot.instances, isEmpty);
-    expect(current.engine.version, '0.4.0');
+    expect(current.engine.version, '0.5.0');
     expect(current.engine.abi, 1);
     expect(current.engine.sha256, hasLength(64));
     if (Platform.environment['LUMALEAF_VIEWER_QWI_LIBRARY']?.trim().isNotEmpty != true) {
-      expect(current.engine.sha256, '5a18e2d904c9535f2705d18ab5d64621a8cb36a62c6033b73cbb283f2fd71e24');
+      expect(current.engine.sha256, 'd0e732b98aeaa557d2af00ade0fb60607b1d45fe0309954553cea6c31f552c47');
     }
-    expect(current.engine.capabilities, hasLength(45));
+    expect(current.engine.capabilities, hasLength(52));
     expect(current.engine.capabilities, containsAll(<String>[
       'view', 'thumbnail', 'timeline', 'view.estimate', 'edit.grayscale',
       'edit.crop', 'encode.png', 'diagnostics.encode', 'probe.locatable.file',
       'reader.stats', 'view.path', 'view.cache.default', 'memory.budget', 'job.cancel',
+      'png16.decode', 'png16.encode', 'png16.edit', 'loss.decode_report',
+      'metadata.read', 'metadata.edit', 'apng.write',
     ]));
     expect(current.image.width, 1600);
     expect(current.image.height, 1000);
@@ -195,7 +197,7 @@ void main() {
     }
     final depth = (await engine.decodeLatest(_project('test/fixtures/depth16-1x1.png')))!;
     expect(depth.snapshot.diagnostics.bitDepthReduced, isTrue);
-    expect(depth.snapshot.diagnostics.readOnly, isTrue);
+    expect(depth.snapshot.diagnostics.readOnly, isFalse);
     final jpeg = _project('test/fixtures/jpeg-exif-orient6-4x3.jpg');
     final thumb = await thumbs.load(jpeg, maxEdge: 32);
     expect((thumb.width, thumb.height), (4, 3));

@@ -140,6 +140,10 @@ class IsolateViewerDocument implements ViewerDocument {
       _edit('rotate', <String, Object?>{'quarterTurns': quarterTurns});
 
   @override
+  Future<ViewerFrame> rotateAngle(double degrees) =>
+      _edit('angle', {'degrees': degrees});
+
+  @override
   Future<ViewerFrame> scale({
     required int numerator,
     required int denominator,
@@ -159,11 +163,14 @@ class IsolateViewerDocument implements ViewerDocument {
   }
 
   @override
-  Future<Uint8List> encode(ViewerExportFormat format) async {
+  Future<Uint8List> encode(
+    ViewerExportFormat format, {
+    PngMetadata metadata = PngMetadata.pixels,
+  }) async {
     _ensureOpen();
     final raw = await _client.command(
       'encode',
-      args: <String, Object?>{'format': format.name},
+      args: <String, Object?>{'format': format.name, 'metadata': metadata.name},
     );
     return _materialize(raw as TransferableTypedData);
   }

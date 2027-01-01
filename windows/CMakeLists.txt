@@ -91,6 +91,14 @@ endif()
 # data. The Dart loader opens this exact file and never searches for another.
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/quirewise/quirewise_image_sdk.dll"
   DESTINATION "${INSTALL_BUNDLE_DATA_DIR}" COMPONENT Runtime)
+# ABI 1 also covers older SDKs. Verify the self-contained build, which has
+# different runtime dependencies from the DLL in the upstream shared kit.
+install(CODE "
+  file(SHA256 \"${INSTALL_BUNDLE_DATA_DIR}/quirewise_image_sdk.dll\" sdk_hash)
+  if(NOT sdk_hash STREQUAL \"d0e732b98aeaa557d2af00ade0fb60607b1d45fe0309954553cea6c31f552c47\")
+    message(FATAL_ERROR \"Expected the bundled Quirewise Image SDK 0.5.0 DLL. See third_party/quirewise/UPSTREAM.md.\")
+  endif()
+" COMPONENT Runtime)
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../LICENSE"
   "${CMAKE_CURRENT_SOURCE_DIR}/../NOTICE"
   DESTINATION "${INSTALL_BUNDLE_DATA_DIR}" COMPONENT Runtime)

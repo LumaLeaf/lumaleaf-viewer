@@ -101,8 +101,9 @@ Run all tests with `flutter test`; they require no network access. Real-engine t
 | `test/browser_session_test.dart` / `thumbnail_controller_test.dart` | Immediate first frame, fixed selection, latest-wins, failed traversal, old-frame retention/retry, LRU hit avoids re-decode, release/dispose, separate prefetch engine, thumbnail batching/eviction/reload/worker close. |
 | `test/directory_scope_test.dart` | Natural sort, raster candidate rules, cloud/UNC rejection heuristics/real temp directory listing, projects not expanded, sequence invariants. |
 | `test/crop_geometry_test.dart` / `models_test.dart` | Crop handles/clamping/mapping; dimensions, zoom/byte formatting, path/snapshot/diagnostic wire maps, exception messages. |
-| `test/real_engine_test.dart` | **Real DLL + worker:** ABI 1/version 0.4.0/SHA/45 capabilities; transparent PNG, grayscale rebinding, undo, JPEG opacity rejection, EXIF diagnostics never applied, rotate/scale/crop/undo, PNG/JPEG/QWIR/QWB round trips, duplicate/shared resource saving, rejection of animated and 16-bit inputs by the editor, close semantics. |
-| `test/real_browser_test.dart` | **Real browsing/thumbnail workers:** sample decode metadata, real temp directory natural sequence and on-demand neighbours, invalid target keeps old frame, QWIR explicit project, EXIF reported not applied, bounded thumbnail RGBA + decoded `ui.Image`, real edit rotation and source-byte preservation. Composed APNG/GIF/WebP pixels, TIFF page sizes, finite playback, 16-bit PNG preview and read-only state. |
+| `test/precision_test.dart` | 16-bit sample round trips, rotation undo, metadata policies, APNG composition and frame export. |
+| `test/real_engine_test.dart` | **Real DLL + worker:** ABI 1/version 0.5.0/SHA/52 capabilities; transparent PNG, grayscale rebinding, undo, JPEG opacity rejection, EXIF diagnostics never applied, rotate/scale/crop/undo, PNG/JPEG/QWIR/QWB round trips, duplicate/shared resource saving, rejection of animated and truncated inputs, close semantics. |
+| `test/real_browser_test.dart` | **Real browsing/thumbnail workers:** sample decode metadata, real temp directory natural sequence and on-demand neighbours, invalid target keeps old frame, QWIR explicit project, EXIF reported not applied, bounded thumbnail RGBA + decoded `ui.Image`, real edit rotation and source-byte preservation. Composed APNG/GIF/WebP pixels, TIFF page sizes, finite playback, 16-bit PNG preview and edit eligibility. |
 | `test/support/` | Deterministic fake engine/document/neighbour/thumbnail provider and widget harness. Fakes are test-only; harness pumps real async slices with `tester.runAsync`, mounts a root RepaintBoundary for pixel assertions, and never writes user preferences. |
 
 When adding a widget test that awaits real codec/file work, remember `testWidgets` runs in fake async: use `tester.runAsync` for `RepaintBoundary.toImage`/real IO, or synchronous temp cleanup patterns; use `createTempSync` where appropriate. Do not `await File.exists()` inside a fake-async test body just to assert output; use `existsSync`/`lengthSync` after real export has been drained. Persistent timers (toasts, edge-hide, prefetch debounce) must be cancelled by the widget/session lifecycle.
@@ -116,7 +117,9 @@ When adding a widget test that awaits real codec/file work, remember `testWidget
 
 ## Native engine and DLL
 
-The bundled `third_party/quirewise/quirewise_image_sdk.dll` is a self-contained Windows x64 DLL (SHA-256 `5a18e2d904c9535f2705d18ab5d64621a8cb36a62c6033b73cbb283f2fd71e24`, imports `KERNEL32.dll` and `msvcrt.dll` only). `QuirewiseImageRuntime.load` computes its SHA-256 and shows it in the properties dialog; tests assert ABI 1, version 0.4.0 and 45 capabilities. The exact pinned upstream revisions, release archives and limitations are in [third_party/quirewise/UPSTREAM.md](third_party/quirewise/UPSTREAM.md).
+The bundled `third_party/quirewise/quirewise_image_sdk.dll` is a self-contained Windows x64 DLL (SHA-256 `d0e732b98aeaa557d2af00ade0fb60607b1d45fe0309954553cea6c31f552c47`, imports `KERNEL32.dll` and `msvcrt.dll` only). `QuirewiseImageRuntime.load` computes its SHA-256 and shows it in the properties dialog; tests assert ABI 1, version 0.5.0 and 52 capabilities. The exact pinned upstream revisions, release archives and limitations are in [third_party/quirewise/UPSTREAM.md](third_party/quirewise/UPSTREAM.md).
+
+To reproduce the bundled DLL from the verified SDK ZIP, follow the [link instructions](third_party/quirewise/UPSTREAM.md#reproduction-and-verification).
 
 To rebuild from source on Windows with MinGW-w64, CMake, Ninja and Git on PATH:
 
@@ -151,8 +154,8 @@ For visual verification use the actual Release client at the sizing/scaling you 
 
 ```powershell
 flutter build windows --release
-./windows/installer/build.ps1 -Version v0.1.4 -SourceDir 'build\windows\x64\runner\Release' -OutputDir 'dist'
-./tools/package_windows.ps1 -PayloadDir 'build\windows\x64\runner\Release' -OutputDir 'dist' -InstallerPath 'dist\LumaLeaf-Viewer-v0.1.4-windows-x64-setup.exe'
+./windows/installer/build.ps1 -Version v0.1.5 -SourceDir 'build\windows\x64\runner\Release' -OutputDir 'dist'
+./tools/package_windows.ps1 -PayloadDir 'build\windows\x64\runner\Release' -OutputDir 'dist' -InstallerPath 'dist\LumaLeaf-Viewer-v0.1.5-windows-x64-setup.exe'
 ```
 
 It reads the version from `pubspec.yaml`, refuses a payload missing the exe, AOT `app.so`, Quirewise DLL, SDK license or Flutter notices, rejects `.pdb`, `.log`, `.zip`, local state, installed markers or `.agent` files, creates `dist\LumaLeaf-Viewer-v<version>-windows-x64-portable.zip`, checks the optional installer's filename and adds both SHA-256 lines to `dist\SHA256SUMS.txt`, and emits step outputs when `GITHUB_OUTPUT` is present.
@@ -162,7 +165,7 @@ It reads the version from `pubspec.yaml`, refuses a payload missing the exe, AOT
 `windows/installer/viewer.iss` follows Reader's installer model: Inno Setup 6.7.4 compiled by a pinned, checksum-verified compiler; `PrivilegesRequired=lowest`, x64-compatible, Windows 10+, default `%LOCALAPPDATA%\Programs\LumaLeaf Viewer`, English and Simplified Chinese messages, Start menu shortcut, optional desktop shortcut, and the `openwith` task selected by default. Build with:
 
 ```powershell
-./windows/installer/build.ps1 -Version v0.1.4 -SourceDir 'build\windows\x64\runner\Release' -OutputDir 'dist'
+./windows/installer/build.ps1 -Version v0.1.5 -SourceDir 'build\windows\x64\runner\Release' -OutputDir 'dist'
 ```
 
 The setup EXE, installed Viewer exe, uninstaller and program icon are unsigned; test installs use the same binary contract without changing real defaults. The installer verifies the Release exe's `ProductVersion` equals the requested numeric version before compiling. The compiled installer is `dist\LumaLeaf-Viewer-v<version>-windows-x64-setup.exe`; `-TestBuild -TestAppId ... -TestTag ...` builds a throwaway registry-root test installer without shortcuts/launch and with a custom AppId.
@@ -173,7 +176,7 @@ Verification before packaging:
 
 ```powershell
 python windows/installer/verify_template.py
-./windows/installer/test-association.ps1 -SourceDir 'build\windows\x64\runner\Release' -Version 0.1.4
+./windows/installer/test-association.ps1 -SourceDir 'build\windows\x64\runner\Release' -Version 0.1.5
 ./windows/installer/test.ps1 -OldSourceDir '<older release payload>' -NewSourceDir 'build\windows\x64\runner\Release'
 ```
 

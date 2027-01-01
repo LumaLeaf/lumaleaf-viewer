@@ -7,16 +7,17 @@ This product uses LumaLeaf Design, Copyright 2026 LumaLeaf, under the Apache
 License, Version 2.0. Its NOTICE accompanies the dependency in the built
 application's Flutter notices.
 
-This product includes Quirewise Image SDK 0.4.0 (ABI 1), Copyright (c) 2026
+This product includes Quirewise Image SDK 0.5.0 (ABI 1), Copyright (c) 2026
 Quirewise contributors, under the Apache License, Version 2.0. The native library
 contains the Quirewise Image, ImageIr, Pixel, Ir, Core, Types, Deflate, Lzma,
-Ccitt, Bzip2, Png, Jpeg, Jp2, Tiff, Webp, Jxl, Av1, Hevc and Heif components,
+Ccitt, Bzip2, Png, Jpeg, Jp2, Tiff, Webp, Jxl, Av1, Hevc, Heif, Geometry, Color, ImgProc and Vision
+components,
 under the Apache License, Version 2.0. The applicable license, earlier MIT
 grants and additional notices are in third_party/quirewise/. See
 third_party/quirewise/UPSTREAM.md for the exact upstream revisions.
 
-Quirewise Image SDK links only its image-codec and raw-pixel components. It does
-not link PDF, PDF SDK, or CLI code.
+The bundled DLL includes the MinGW-w64 winpthreads runtime. Its license is
+in third_party/quirewise/licenses/winpthreads-COPYING.txt.
 
 The application also depends on Flutter and Dart packages under their own
 licenses (including BSD-3-Clause and MIT). Flutter collects their notices in

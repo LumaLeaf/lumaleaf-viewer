@@ -16,13 +16,17 @@ abstract interface class ViewerDocument {
     required int height,
   });
   Future<ViewerFrame> rotate({required int quarterTurns});
+  Future<ViewerFrame> rotateAngle(double degrees);
   Future<ViewerFrame> scale({required int numerator, required int denominator});
   Future<ViewerFrame> undo();
 
   /// Rendered RGBA of the immutable snapshot captured when the file opened.
   Future<Uint8List> originalRgba();
 
-  Future<Uint8List> encode(ViewerExportFormat format);
+  Future<Uint8List> encode(
+    ViewerExportFormat format, {
+    PngMetadata metadata = PngMetadata.pixels,
+  });
   Future<void> close();
 }
 

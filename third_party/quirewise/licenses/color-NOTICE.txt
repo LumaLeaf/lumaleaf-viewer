@@ -1,0 +1,5 @@
+Quirewise Color
+Copyright 2026 Quirewise contributors
+
+Quirewise Color is distributed under the Apache License, Version 2.0.
+Earlier Quirewise code retains the MIT notice in LICENSES/MIT.txt.

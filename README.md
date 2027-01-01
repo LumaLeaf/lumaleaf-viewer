@@ -6,9 +6,9 @@
 <p align="center"><a href="https://github.com/LumaLeaf/lumaleaf-viewer/actions/workflows/ci.yml"><img src="https://github.com/LumaLeaf/lumaleaf-viewer/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a></p>
 <p align="center"><a href="README.zh-CN.md">简体中文</a> · <a href="docs/DESIGN.md">Design</a> · <a href="DEVELOPMENT.md">Build</a> · <a href="PRIVACY.md">Privacy</a></p>
 
-## Download LumaLeaf Viewer 0.1.4
+## Download LumaLeaf Viewer 0.1.5
 
-**[Windows x64 installer](https://github.com/LumaLeaf/lumaleaf-viewer/releases/download/v0.1.4/LumaLeaf-Viewer-v0.1.4-windows-x64-setup.exe)** · [Portable ZIP](https://github.com/LumaLeaf/lumaleaf-viewer/releases/download/v0.1.4/LumaLeaf-Viewer-v0.1.4-windows-x64-portable.zip) · [Release notes and checksums](https://github.com/LumaLeaf/lumaleaf-viewer/releases/tag/v0.1.4)
+**[Windows x64 installer](https://github.com/LumaLeaf/lumaleaf-viewer/releases/download/v0.1.5/LumaLeaf-Viewer-v0.1.5-windows-x64-setup.exe)** · [Portable ZIP](https://github.com/LumaLeaf/lumaleaf-viewer/releases/download/v0.1.5/LumaLeaf-Viewer-v0.1.5-windows-x64-portable.zip) · [Release notes and checksums](https://github.com/LumaLeaf/lumaleaf-viewer/releases/tag/v0.1.5)
 
 The installer runs without administrator rights. It offers Start menu access, an optional desktop shortcut and optional **Open with** entries. For portable use, extract the entire ZIP to a new folder and run `lumaleaf_viewer.exe`. The interface is in Simplified Chinese. The binaries are unsigned and Windows may display a warning. Updates are manual.
 
@@ -16,15 +16,12 @@ The installer runs without administrator rights. It offers Start menu access, an
 
 LumaLeaf Viewer is part of the open-source LumaLeaf family. It follows the visual system and quiet desktop shell of [LumaLeaf Reader](https://github.com/LumaLeaf/lumaleaf-reader), while doing one job for images: show them clearly, apply precise whole-canvas edits only when asked, and keep the original file untouched.
 
-## New in 0.1.4
+## New in 0.1.5
 
-Large images open with an overview. Zoom or pan to load the visible detail. Supported PNG, JPEG, BMP, TIFF and BigTIFF files can use sequential scans or region reads. Properties shows the decoding path, bytes read and native session memory peak.
-
-Play APNG, GIF and lossless animated WebP, pause or step through frames, and turn TIFF pages from the bottom bar. Low-bit-depth and 16-bit PNGs display with 8-bit channels.
-
-Editing remains available for supported static 8-bit PNG and JPEG files and QWIR/QWB projects. Viewer keeps JPEG pixels in stored orientation. ICC conversion and exact transparency for associated-alpha TIFF are unavailable. Other WebP encodings may fail to open.
-
-The installer offers nine document icons for eleven extensions. Windows keeps your choice of default application. [Privacy](PRIVACY.md) lists the optional registrations.
+- Use **Edit → 精细旋转** to straighten an 8-bit image against a grid. Non-right angles resample onto an expanded canvas with transparent corners. Supported 16-bit still PNGs keep their original sample precision through quarter turns, cropping, undo and PNG export. Previews use 8-bit channels.
+- Under **More → PNG 元数据**, review PNG information and save a copy without EXIF, text and time chunks. Pixel-only copies also remove colour profiles, which can change appearance. Edited PNGs can retain resolution, matching colour information and optionally text and time. Viewer does not apply ICC conversion.
+- Export the current animation frame or TIFF page as PNG. Convert supported animations to APNG or combine equal-size stills, preview the result and set timing and play count. These exports use 8-bit RGBA. APNG is limited to 512 frames and 96 MiB of uncompressed frame data.
+- The browsing worker uses owned rasters from Quirewise Image SDK 0.5.0 and releases them after copying pixels into the display message.
 
 ## One canvas, nothing else between you and the picture
 
@@ -34,7 +31,7 @@ The redesigned Viewer has **no home page, recent-file list, tabs, or permanent s
 - **A view scale that means the same thing on every monitor.** Fit uses the available window without blowing up small images. Actual 100% maps one source pixel to one **physical** display pixel, including at Windows scaling factors. Zoom runs from 2% to 3200%; the wheel zooms around the pointer. When enlarged, drag with the left mouse button; `Space` + drag or the middle button are always-available alternatives. Double-click toggles fit and 100% around the pointer.
 - **Navigate without stealing the canvas.** Left/right edge chevrons appear on hover, fade while the pointer rests, and can be clicked across the whole edge strip. The mouse back/forward side buttons work too. Arrow keys and `Home`/`End` work while the canvas has focus. A drag that starts in an edge strip pans or is ignored at fit; it never flips the image. Broken intermediate files are skipped with a notice; a failed final target keeps the old picture and reports what could not be opened.
 - **Calm chrome.** `L` switches light/dark appearance; `A` chooses a pinned or auto-hiding footer; `B` cycles a transparent image's checker/white/black backdrop. `R` rotates the view 90° clockwise for inspection only and never writes the file. `F11` enters the Viewer's in-app focus mode (not an OS-exclusive fullscreen mode). `Esc` unwinds one layer at a time: overlays first, then focus/edit, then returns a zoomed viewing canvas to fit. `F1` opens the shortcut sheet.
-- **Edit only on purpose.** `E` or the top-bar “编辑” button enters edit mode; ordinary browsing never opens a native edit project. A second toolbar appears only there and exposes the operations the SDK really performs: actual 90° rotation, crop by the rectangle or its eight handles, rational nearest-neighbour resize, grayscale on the chosen instance, duplicating an instance to the right with a shared resource, undo, and an original-image comparison. `C` enters crop, `Enter` applies it, and `Esc` cancels crop before leaving the mode. `Ctrl+Z` undoes.
+- **Edit only on purpose.** `E` or the top-bar “编辑” button enters edit mode; ordinary browsing never opens a native edit project. A second toolbar appears only there and exposes the operations the SDK really performs: quarter turns and fine rotation, crop by the rectangle or its eight handles, rational nearest-neighbour resize, grayscale on the chosen instance, duplicating an instance to the right with a shared resource, undo, and an original-image comparison. `C` enters crop, `Enter` applies it, and `Esc` cancels crop before leaving the mode. `Ctrl+Z` undoes.
 - **Save a copy, deliberately.** `Ctrl+S` exports PNG (any alpha), JPEG (only when every pixel is opaque), or a self-contained QWIR/QWB project. JPEG is disabled in the dialog for a transparent canvas. Viewer refuses the path of the opened source file, writes a temporary sibling and renames it, and leaves the original untouched. A successful copy returns to the original picture; leaving or closing with unsaved edits asks first, and cancelling keeps the session. A failed save keeps the edits so you can try another path.
 - **Stay local by construction.** No account, analytics, telemetry, crash upload, remote images, update checks, or network requests. There is no browsing history or recent-file database. The only preference file records appearance, footer mode and transparent-backdrop choice. Directory expansion, thumbnails and neighbour prefetch are bounded local reads governed by a conservative policy; they are described in [Privacy](PRIVACY.md).
 
@@ -73,16 +70,16 @@ Transparent artwork uses a checker backdrop only inside its own rectangle, and e
 
 ## Current boundaries
 
-Viewer uses [Quirewise Image SDK 0.4.0](https://github.com/Quirewise/quirewise-image-sdk/releases/tag/v0.4.0) (ABI 1).
+Viewer uses [Quirewise Image SDK 0.5.0](https://github.com/Quirewise/quirewise-image-sdk/releases/tag/v0.5.0) (ABI 1).
 
-| Area | In 0.1.4 | Not provided |
+| Area | In 0.1.5 | Not provided |
 |---|---|---|
 | Open | PNG, JPEG, BMP, APNG, GIF, lossless animated WebP, TIFF/BigTIFF, QWIR and QWB, detected by content | HEIC, AVIF, RAW, ICC conversion and some codec variants |
 | Browse | One active picture, a same-directory raster sequence on safe local fixed drives, an on-demand thumbnail strip, optional one-ahead/one-behind prefetch in a separate worker | Recursive galleries, libraries/catalogues, cloud or UNC auto-expansion, browsing QWIR/QWB neighbours, tabs, a home page, persistent recents |
 | View | Fit, DPI-correct physical 100%, 2%–3200% zoom, pointer anchoring, pan, temporary 90° view rotation, light/dark, transparent backdrops, in-app focus | Arbitrary-angle view rotation, editing EXIF orientation automatically, OS-exclusive fullscreen, a persistent saved zoom per file on disk |
-| Edit | Whole-canvas crop, 90/180/270° rotation, rational nearest-neighbour scaling, grayscale and duplicate on one chosen instance, undo | Arbitrary-angle rotation, flip/mirror, per-instance transforms, smooth interpolation, blending, redo, cancelling a native call already in flight |
+| Edit | Whole-canvas crop, quarter turns and fine rotation, rational nearest-neighbour scaling, grayscale and duplicate on one chosen instance, undo | Flip/mirror, per-instance transforms, smooth interpolation, blending, redo, cancelling a native call already in flight |
 | JPEG | Import; deterministic opaque-only export at the engine's built-in quality | Quality controls, chroma options, metadata or EXIF preservation, exporting transparency to JPEG |
-| Metadata | Diagnostics for provenance, lossy origin, dropped metadata, raw EXIF orientation and opacity; properties explains an ignored EXIF direction | Applying EXIF orientation, writing EXIF/ICC/XMP, or colour-managing profiles |
+| Metadata | PNG metadata cleanup and selective retention, diagnostics for provenance, lossy origin, dropped metadata, raw EXIF orientation and opacity; properties explains an ignored EXIF direction | Applying EXIF orientation, editing individual EXIF/ICC/XMP fields, or colour-managing profiles |
 | Project | Self-contained QWIR text and QWB binary save/reopen; instance menu when a project has layers; copy shares the selected resource | Cloud projects, collaboration, version history, redo branches |
 | Limits | 128 MiB per input. Editing supports up to 8,192 px per side, 16,777,216 pixels and 32 undo states. Larger images can open read-only when the decoder and budget allow. | Unbounded full-frame decoding, 32-bit hosts, signed binaries, automatic updates |
 

@@ -14,6 +14,12 @@ their own licenses and are not vendored into this repository:
   * Quirewise::ImageIr      (optional dialect target of the same Image package, Apache-2.0)
   * Quirewise::Pixel        (libraries/quirewise-pixel, ABI 1, Apache-2.0)
   * Quirewise::Ir           (libraries/quirewise-ir, prototype 0.1.0, Apache-2.0)
+  * Quirewise::ImgProc      (libraries/quirewise-imgproc, version 0.1.0, Apache-2.0;
+                             reached through Quirewise::Image)
+  * Quirewise::Vision       (libraries/quirewise-vision, version 0.1.0, Apache-2.0;
+                             reached through Quirewise::Image)
+  * Quirewise::Geometry and Quirewise::Color (transitive dependencies of
+                             ImgProc, Apache-2.0)
 
 Quirewise IR licensing note
 ---------------------------
@@ -28,8 +34,8 @@ and external distribution still follow the reviewed Check release gate.
 
 PNG encoding and decoding is performed by Quirewise::Image's public pixels
 API, which reaches the standalone Quirewise::Png package transitively.  The
-SDK does not link or call PDF, PDF SDK or CLI code.  See docs/THIRD-PARTY.md
-for the dependency boundary and the tested versions/SHA-256 values.
+SDK does not link or call PDF, PDF SDK or CLI code. See docs/THIRD-PARTY.md
+for the dependency boundary and the tested versions.
 
 The Dart binding under bindings/dart depends on the Dart packages `ffi`
 (BSD-3-Clause) and, for tests only, `test` and `lints` (BSD-3-Clause).  These

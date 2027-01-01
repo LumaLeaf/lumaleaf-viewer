@@ -34,12 +34,13 @@ InputDecoration viewerInputDecoration(InkColors c, {String? hint}) {
   return border(c.chromeLine);
 }
 
-Future<ViewerExportFormat?> showExportDialog(
+typedef ExportChoice = ({ViewerExportFormat format, PngMetadata metadata});
+Future<ExportChoice?> showExportDialog(
   BuildContext context, {
   required InkColors c,
   required ViewerSnapshotView snapshot,
 }) {
-  return showDialog<ViewerExportFormat>(
+  return showDialog<ExportChoice>(
     context: context,
     barrierColor: const Color(0x660B0D10),
     builder: (_) => _ExportDialog(c: c, snapshot: snapshot),
@@ -58,6 +59,7 @@ class _ExportDialog extends StatefulWidget {
 
 class _ExportDialogState extends State<_ExportDialog> {
   ViewerExportFormat _format = ViewerExportFormat.png;
+  PngMetadata _metadata = PngMetadata.pixels;
 
   @override
   Widget build(BuildContext context) {
@@ -79,7 +81,8 @@ class _ExportDialogState extends State<_ExportDialog> {
           c: c,
           label: '选择保存位置…',
           icon: Icons.folder_open_outlined,
-          onTap: () => Navigator.of(context).pop(_format),
+          onTap: () =>
+              Navigator.of(context).pop((format: _format, metadata: _metadata)),
         ),
       ],
       child: SingleChildScrollView(
@@ -91,7 +94,10 @@ class _ExportDialogState extends State<_ExportDialog> {
               style: T.ui12.copyWith(color: c.textSecondary),
             ),
             const SizedBox(height: 11),
-            for (final format in ViewerExportFormat.values) ...[
+            for (final format
+                in snapshot.diagnostics.bitDepthReduced
+                    ? [ViewerExportFormat.png]
+                    : ViewerExportFormat.values) ...[
               _ExportOption(
                 c: c,
                 format: format,
@@ -101,6 +107,29 @@ class _ExportDialogState extends State<_ExportDialog> {
               ),
               const SizedBox(height: 6),
             ],
+            if (_format == ViewerExportFormat.png &&
+                snapshot.diagnostics.source == ViewerSourceFormat.png)
+              DropdownButton<PngMetadata>(
+                isExpanded: true,
+                value: _metadata,
+                dropdownColor: c.surface,
+                style: T.ui12.copyWith(color: c.text),
+                items: const [
+                  DropdownMenuItem(
+                    value: PngMetadata.pixels,
+                    child: Text('仅像素（移除色彩配置等附加信息）'),
+                  ),
+                  DropdownMenuItem(
+                    value: PngMetadata.privateCopy,
+                    child: Text('保留分辨率与兼容色彩信息'),
+                  ),
+                  DropdownMenuItem(
+                    value: PngMetadata.compatible,
+                    child: Text('同时保留文本和时间（可能含个人信息）'),
+                  ),
+                ],
+                onChanged: (v) => setState(() => _metadata = v!),
+              ),
             const SizedBox(height: 4),
             Container(
               padding: const EdgeInsets.all(10),
@@ -114,16 +143,17 @@ class _ExportDialogState extends State<_ExportDialog> {
                 children: [
                   Padding(
                     padding: const EdgeInsets.only(top: 1),
-                    child: Icon(
-                      Icons.info_outline,
-                      size: 15,
-                      color: accent,
-                    ),
+                    child: Icon(Icons.info_outline, size: 15, color: accent),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      _formatNote(_format, opaque),
+                      _format == ViewerExportFormat.png &&
+                              _metadata != PngMetadata.pixels
+                          ? '${snapshot.diagnostics.bitDepthReduced ? 16 : 8} 位 PNG。仅当色彩类型和位深一致时复制兼容色彩信息。移除 EXIF，不做色彩转换。'
+                          : snapshot.diagnostics.bitDepthReduced
+                          ? '保留每通道 16 位精度。预览为 8 位，导出不写入附加元数据。'
+                          : _formatNote(_format, opaque),
                       style: T.ui11.copyWith(
                         color: c.textSecondary,
                         height: 1.5,
@@ -345,8 +375,9 @@ class _ScaleDialogState extends State<_ScaleDialog> {
       _problem =
           '结果将达到 $_targetWidth × $_targetHeight px，超过单边 $viewerMaxDimension px 上限。';
     } else if (_targetWidth * _targetHeight > viewerMaxPixels) {
-      final millions = (_targetWidth * _targetHeight / 1000000)
-          .toStringAsFixed(1);
+      final millions = (_targetWidth * _targetHeight / 1000000).toStringAsFixed(
+        1,
+      );
       _problem =
           '结果将达到 $_targetWidth × $_targetHeight px（约 $millions 百万像素），超过 16,777,216 像素上限。';
     } else {
@@ -356,7 +387,9 @@ class _ScaleDialogState extends State<_ScaleDialog> {
 
   void _choosePreset(int percent) {
     _controller.text = '$percent';
-    _controller.selection = TextSelection.collapsed(offset: _controller.text.length);
+    _controller.selection = TextSelection.collapsed(
+      offset: _controller.text.length,
+    );
   }
 
   void _apply() {
@@ -381,11 +414,7 @@ class _ScaleDialogState extends State<_ScaleDialog> {
           label: '取消',
           onTap: () => Navigator.of(context).pop(),
         ),
-        ViewerFilledButton(
-          c: c,
-          label: '应用缩放',
-          onTap: valid ? _apply : null,
-        ),
+        ViewerFilledButton(c: c, label: '应用缩放', onTap: valid ? _apply : null),
       ],
       child: SingleChildScrollView(
         child: Column(
@@ -619,7 +648,9 @@ class _CustomZoomDialogState extends State<_CustomZoomDialog> {
                   key: const ValueKey<String>('custom-zoom-input'),
                   controller: _controller,
                   autofocus: true,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                   inputFormatters: <TextInputFormatter>[
                     FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
                     LengthLimitingTextInputFormatter(8),
@@ -640,10 +671,7 @@ class _CustomZoomDialogState extends State<_CustomZoomDialog> {
                       ? '—'
                       : '${(parsed * 100).toStringAsFixed(2)}%',
                   textAlign: TextAlign.end,
-                  style: T.numSm.copyWith(
-                    color: c.textSecondary,
-                    fontSize: 12,
-                  ),
+                  style: T.numSm.copyWith(color: c.textSecondary, fontSize: 12),
                 ),
               ),
             ],
@@ -652,9 +680,7 @@ class _CustomZoomDialogState extends State<_CustomZoomDialog> {
           Text(
             _problem ?? '可输入小数；应用后会围绕画布中心缩放并保留当前视图位置。',
             style: T.ui11.copyWith(
-              color: _problem == null
-                  ? c.textTertiary
-                  : viewerWarningText(c),
+              color: _problem == null ? c.textTertiary : viewerWarningText(c),
               height: 1.45,
             ),
           ),
@@ -967,7 +993,11 @@ class _SettingsDialogState extends State<_SettingsDialog> {
                 children: [
                   Row(
                     children: [
-                      Icon(Icons.memory, size: 15, color: viewerActiveAccent(c)),
+                      Icon(
+                        Icons.memory,
+                        size: 15,
+                        color: viewerActiveAccent(c),
+                      ),
                       const SizedBox(width: 7),
                       Expanded(
                         child: Text(
@@ -1080,11 +1110,7 @@ class _ChoiceTile extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Icon(
-                icon,
-                size: 16,
-                color: selected ? accent : c.textSecondary,
-              ),
+              Icon(icon, size: 16, color: selected ? accent : c.textSecondary),
               const SizedBox(width: 7),
               Expanded(
                 child: Text(
@@ -1114,14 +1140,19 @@ Future<void> showImagePropertiesDialog(
   required ViewerEngineInfo engine,
 }) {
   final diagnostics = image.snapshot.diagnostics;
-  final exif = diagnostics.source == ViewerSourceFormat.jpeg &&
+  final exif =
+      diagnostics.source == ViewerSourceFormat.jpeg &&
       diagnostics.exifOrientationPresent &&
       diagnostics.exifOrientation > 1 &&
       diagnostics.exifOrientation <= 8;
   String label(ViewerSourceFormat source) => switch (source) {
     ViewerSourceFormat.png => 'PNG',
     ViewerSourceFormat.jpeg => 'JPEG',
-        ViewerSourceFormat.apng || ViewerSourceFormat.gif || ViewerSourceFormat.webp || ViewerSourceFormat.tiff || ViewerSourceFormat.bmp => source.label,
+    ViewerSourceFormat.apng ||
+    ViewerSourceFormat.gif ||
+    ViewerSourceFormat.webp ||
+    ViewerSourceFormat.tiff ||
+    ViewerSourceFormat.bmp => source.label,
     ViewerSourceFormat.qwir => 'QWIR 工程',
     ViewerSourceFormat.qwb => 'QWB 工程',
     ViewerSourceFormat.rgba => 'RGBA',
@@ -1160,25 +1191,48 @@ Future<void> showImagePropertiesDialog(
             _propertyRow(c, '格式', label(diagnostics.source)),
             if (diagnostics.readOnly) _propertyRow(c, '操作', '仅浏览'),
             if (diagnostics.frameCount > 1)
-              _propertyRow(c, diagnostics.animated ? '动画帧' : '页面',
-                  '${diagnostics.frameIndex + 1} / ${diagnostics.frameCount}'),
-            if (diagnostics.bitDepthReduced) _propertyRow(c, '位深', '显示时转换为 8 位'),
+              _propertyRow(
+                c,
+                diagnostics.animated ? '动画帧' : '页面',
+                '${diagnostics.frameIndex + 1} / ${diagnostics.frameCount}',
+              ),
+            if (diagnostics.bitDepthReduced)
+              _propertyRow(
+                c,
+                '位深',
+                diagnostics.readOnly ? '显示时转换为 8 位' : '16 位原图与编辑 · 8 位预览',
+              ),
             if (diagnostics.alphaLost) _propertyRow(c, '透明度', '解码时未保留源透明度'),
             _propertyRow(c, '像素尺寸', '${image.width} × ${image.height} px'),
             _propertyRow(c, '文件大小', formatBytes(image.fileSize)),
             _propertyRow(c, '基础画面占用（估计）', formatBytes(image.estimatedBytes)),
             if (engine.browseStats case final stats?) ...[
               _propertyRow(c, '基础画面解码', switch (stats['path']) {
-                2 => '按区域读取', 3 => '逐行扫描', _ => '整帧解码',
+                2 => '按区域读取',
+                3 => '逐行扫描',
+                _ => '整帧解码',
               }),
-              if (stats['fallback'] != 0) _propertyRow(c, '回退原因代码', '${stats['fallback']}'),
-              _propertyRow(c, '累计读取', '${stats['calls']} 次 · ${formatBytes(stats['bytes']!)}'),
-              _propertyRow(c, '浏览会话峰值 / 预算', '${formatBytes(stats['peak']!)} / ${formatBytes(stats['budget']!)}'),
+              if (stats['fallback'] != 0)
+                _propertyRow(c, '回退原因代码', '${stats['fallback']}'),
+              _propertyRow(
+                c,
+                '累计读取',
+                '${stats['calls']} 次 · ${formatBytes(stats['bytes']!)}',
+              ),
+              _propertyRow(
+                c,
+                '浏览会话峰值 / 预算',
+                '${formatBytes(stats['peak']!)} / ${formatBytes(stats['budget']!)}',
+              ),
             ],
             _propertyRow(
               c,
               '透明通道',
-              image.opaque ? '全部像素不透明' : image.isPreview ? '可能包含透明像素' : '包含透明或半透明像素',
+              image.opaque
+                  ? '全部像素不透明'
+                  : image.isPreview
+                  ? '可能包含透明像素'
+                  : '包含透明或半透明像素',
             ),
             _propertyRow(
               c,
@@ -1202,12 +1256,13 @@ Future<void> showImagePropertiesDialog(
                 ),
               ),
             ],
-            if (!diagnostics.readOnly && (diagnostics.metadataDiscarded || !exif)) ...[
+            if (!diagnostics.readOnly &&
+                (diagnostics.metadataDiscarded || !exif)) ...[
               const SizedBox(height: 5),
               Text(
                 diagnostics.metadataDiscarded
                     ? '源包含的附加元数据不会保留到另存副本。'
-                    : '另存副本只写入所选格式的像素/工程数据，不写入 EXIF、ICC 等元数据。',
+                    : '默认仅导出像素或工程数据。静态 PNG 可选择保留兼容信息。',
                 style: T.ui11.copyWith(color: c.textTertiary, height: 1.45),
               ),
             ],
@@ -1262,10 +1317,7 @@ Widget _propertyRow(InkColors c, String label, String value) => Padding(
         ),
       ),
       Expanded(
-        child: Text(
-          value,
-          style: T.ui12.copyWith(color: c.text, height: 1.4),
-        ),
+        child: Text(value, style: T.ui12.copyWith(color: c.text, height: 1.4)),
       ),
     ],
   ),

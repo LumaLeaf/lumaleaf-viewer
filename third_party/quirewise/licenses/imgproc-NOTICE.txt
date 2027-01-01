@@ -1,0 +1,4 @@
+Quirewise ImgProc
+Copyright 2026 Quirewise contributors
+
+Quirewise ImgProc is distributed under the Apache License, Version 2.0.

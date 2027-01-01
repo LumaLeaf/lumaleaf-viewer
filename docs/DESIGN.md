@@ -2,7 +2,7 @@
 
 English · [简体中文](DESIGN.zh-CN.md) · [Viewer](../README.md)
 
-LumaLeaf Viewer is a single-canvas Windows image viewer with a light, opt-in editor. Its product sentence is **“Minimal by design. Fast by nature.”** The visual identity is the LumaLeaf folded-leaf mark and quiet shell, with an aurora-teal Viewer accent so it remains distinct from Reader. The product name and slogan are not translated; the 0.1.4 interface copy is Simplified Chinese.
+LumaLeaf Viewer is a single-canvas Windows image viewer with a light, opt-in editor. Its product sentence is **“Minimal by design. Fast by nature.”** The visual identity is the LumaLeaf folded-leaf mark and quiet shell, with an aurora-teal Viewer accent so it remains distinct from Reader. The product name and slogan are not translated; the 0.1.5 interface copy is Simplified Chinese.
 
 ## 1. Design principles in the product
 
@@ -82,11 +82,11 @@ The stage is an `ImageCanvas` column child (or the content under the overlay chr
 
 ## 6. Truthful capability map
 
-The engine is Quirewise Image SDK ABI 1 / product 0.4.0. The capability set is 45 entries; Viewer uses the Dart FFI binding's explicit library path and validates identity/ABI. It does not have a second decoder, image generator or cloud backend.
+The engine is Quirewise Image SDK ABI 1 / product 0.5.0. The capability set is 52 entries; Viewer uses the Dart FFI binding's explicit library path and validates identity/ABI. It does not have a second decoder, image generator or cloud backend.
 
-- **Decoding.** PNG, BMP and JPEG use read-only views. The bottom bar controls APNG, GIF and lossless animated WebP playback or switches TIFF pages. These formats and non-8-bit PNGs are read-only. JPEG orientation is reported and left unchanged. Associated-alpha TIFF can lose transparency. Viewer does not apply ICC profiles.
-- **Edit:** whole-canvas quarter-turn rotation, crop, rational nearest-neighbour scale, per-instance grayscale and duplicate with shared resource, undo and original-frame access. No arbitrary-angle rotate, flip, per-instance transform, interpolation beyond nearest, blending, redo or in-flight SDK cancellation.
-- **Encode/save:** PNG, opaque-only deterministic JPEG, QWIR, QWB. No JPEG quality/chroma UI, no metadata/EXIF writing, no transparent JPEG. Export is a new path only.
+- **Decoding.** PNG, BMP and JPEG use read-only views. The bottom bar controls APNG, GIF and lossless animated WebP playback or switches TIFF pages. Animations, TIFF and low-bit-depth PNGs remain outside the still editor. JPEG orientation is reported and left unchanged. Associated-alpha TIFF can lose transparency. Viewer does not apply ICC profiles.
+- **Edit:** whole-canvas quarter-turn rotation, crop, rational nearest-neighbour scale, per-instance grayscale and duplicate with shared resource, undo and original-frame access. Fine rotation is available for 8-bit editing. No flip, per-instance transform, interpolation beyond nearest, blending, redo or in-flight SDK cancellation.
+- **Encode/save:** PNG, opaque-only deterministic JPEG, QWIR, QWB. No JPEG quality/chroma UI, no manual EXIF entry, no transparent JPEG. Export is a new path only.
 - **Limits.** Encoded input is limited to 128 MiB. The editor accepts up to 8,192 px per side and 16,777,216 pixels. Larger static images and pages use a bounded overview and visible detail when the SDK budget allows.
 - **Native resources.** The main worker retains at most one active animation, page or large image source. Playback follows SDK frame delays with a 16 ms floor and honours loop limits. A separate APNG cover is excluded. File navigation cancels timers, requests native job cancellation and invalidates pending results. Prefetch and thumbnail workers close each input after use. Projects use the separate QWIR/QWB snapshot path.
 
@@ -94,10 +94,18 @@ The engine is Quirewise Image SDK ABI 1 / product 0.4.0. The capability set is 4
 
 - Keyboard traversal reaches top-bar buttons, footer controls, strip tiles, dialog actions and edit toolbar; focus is visible with a 2 px accent outline on buttons and a focus border on slider fields. Enter/Space activate focused buttons. Slider arrows fine-tune zoom without unexpectedly turning the page; text input always wins over single-key shortcuts.
 - Colour is paired with icons, labels, underline/border position and numeric values; active/disabled/loading states do not rely on hue alone. Primary, secondary and tertiary text use the theme's contrast hierarchy; the active accent is darker on light chrome to keep glyphs legible. The minimum 900 × 600 layout is treated as a first-class width, not a clipped desktop viewport.
-- Product name, slogan, file names and format labels keep their fixed forms across languages. Interface copy in 0.1.4 is Simplified Chinese; the documentation is maintained in English and Simplified Chinese. Shortcut keys are language-independent. A full screen-reader audit and localisation of every UI string are not claimed for 0.1.4.
+- Product name, slogan, file names and format labels keep their fixed forms across languages. Interface copy in 0.1.5 is Simplified Chinese; the documentation is maintained in English and Simplified Chinese. Shortcut keys are language-independent. A full screen-reader audit and localisation of every UI string are not claimed for 0.1.5.
 - Visual acceptance covers at least: empty light/dark at 1280 × 820 and 900 × 600; horizontal sample at 900 × 600, 1280 × 820, 1440 × 900 and maximised 1920-wide desktop; vertical and square artworks; a tall 720 × 2600 screenshot; a 48 × 48 transparent icon shown at physical 100%; a transparent 1200 × 900 artwork with checker backdrop; strip open with naturally sorted neighbours and thumbnail selection; auto-hide footer hidden/revealed without layout jump; in-app focus; editing entry, real rotated dirty state, guard dialog, continue and discard; zoomed (>fit) states with header/footer intact. Desktop review must not confuse earlier home/editor/sidebar previews with this single-canvas generation.
 - Automated acceptance keeps real-SDK tests separate from fake-worker UI tests: the real boundary is exercised for browsing, thumbnail reduction, EXIF diagnostics, edit rotation and source-byte safety; widget tests cover DPI pixel mapping at 1, 1.25, 1.5, 1.75 and 2, pointer/gesture edge rules, dialogs, guards, lazy thumbnails, persistence compatibility, latest-wins and bounded caches. Test helpers do not read user state or private workspace material.
 
 ## 8. Out of scope for this redesign
 
-This release provides an unsigned per-user installer with optional Open with registration for supported formats. It does not provide a code-signed installer, automatic update, accounts, cloud gallery, tabbed multi-document editing, background file watcher, EXIF orientation application, colour management, new image formats, arbitrary-angle editing, smooth resampling, redo, or a second decoding path.
+This release provides an unsigned per-user installer with optional Open with registration for supported formats. It does not provide a code-signed installer, automatic update, accounts, cloud gallery, tabbed multi-document editing, background file watcher, EXIF orientation application, colour management, new image formats, redo, or a second decoding path.
+
+
+## Controls and limits in 0.1.5
+
+- Use **Edit → 精细旋转** to straighten an 8-bit image against a grid. Non-right angles resample onto an expanded canvas with transparent corners. Supported 16-bit still PNGs keep their original sample precision through quarter turns, cropping, undo and PNG export. Previews use 8-bit channels.
+- Under **More → PNG 元数据**, review PNG information and save a copy without EXIF, text and time chunks. Pixel-only copies also remove colour profiles, which can change appearance. Edited PNGs can retain resolution, matching colour information and optionally text and time. Viewer does not apply ICC conversion.
+- Export the current animation frame or TIFF page as PNG. Convert supported animations to APNG or combine equal-size stills, preview the result and set timing and play count. These exports use 8-bit RGBA. APNG is limited to 512 frames and 96 MiB of uncompressed frame data.
+- The browsing worker uses owned rasters from Quirewise Image SDK 0.5.0 and releases them after copying pixels into the display message.

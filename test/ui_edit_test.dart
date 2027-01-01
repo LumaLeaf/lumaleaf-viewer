@@ -53,6 +53,24 @@ Future<FakeBrowserEngine> _openForEdit(
 }
 
 void main() {
+  testWidgets(
+    'fine rotation validates angles and cancels without edits at minimum size',
+    (tester) async {
+      await _openForEdit(tester, size: const Size(900, 600));
+      await _enterEdit(tester);
+      await tester.tap(find.byKey(const ValueKey('edit-angle')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '181');
+      await tester.pump();
+      expect(find.textContaining('请输入'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), '2.5');
+      await tester.pump();
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(find.text('尚未改动'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
   testWidgets('viewing creates no edit project; explicit edit shows tools, real rotate/undo/compare and unsaved guards; exit restores viewer', (tester) async {
     final backend = FakeViewerBackend(width: 480, height: 320);
     final browser = await _openForEdit(tester, backend: backend, size: const Size(900, 600));

@@ -8,10 +8,9 @@ import 'package:lumaleaf_viewer/src/viewer_exception.dart';
 
 const ViewerEngineInfo fakeEngineInfo = ViewerEngineInfo(
   libraryPath: 'fake/quirewise_image_sdk.dll',
-  version: '0.4.0',
+  version: '0.5.0',
   abi: 1,
-  sha256:
-      '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+  sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
   capabilities: <String>[
     'open.rgba8',
     'open.png.static8',
@@ -152,7 +151,12 @@ class FakeViewerDocument implements ViewerDocument {
       );
     }
     _history.add(
-      _FakeState(_width, _height, List<ViewerInstanceInfo>.of(_instances), _opaque),
+      _FakeState(
+        _width,
+        _height,
+        List<ViewerInstanceInfo>.of(_instances),
+        _opaque,
+      ),
     );
   }
 
@@ -160,7 +164,9 @@ class FakeViewerDocument implements ViewerDocument {
   Future<ViewerFrame> duplicate(String instanceId) async {
     calls.add('duplicate:$instanceId');
     _push();
-    final index = _instances.indexWhere((instance) => instance.id == instanceId);
+    final index = _instances.indexWhere(
+      (instance) => instance.id == instanceId,
+    );
     if (index < 0) {
       throw const ViewerException(
         kind: ViewerFailureKind.engine,
@@ -189,7 +195,9 @@ class FakeViewerDocument implements ViewerDocument {
   Future<ViewerFrame> grayscale(String instanceId) async {
     calls.add('grayscale:$instanceId');
     _push();
-    final index = _instances.indexWhere((instance) => instance.id == instanceId);
+    final index = _instances.indexWhere(
+      (instance) => instance.id == instanceId,
+    );
     if (index < 0) {
       throw const ViewerException(
         kind: ViewerFailureKind.engine,
@@ -221,7 +229,12 @@ class FakeViewerDocument implements ViewerDocument {
     required int height,
   }) async {
     calls.add('crop:$x,$y,$width,$height');
-    if (x < 0 || y < 0 || width <= 0 || height <= 0 || x + width > _width || y + height > _height) {
+    if (x < 0 ||
+        y < 0 ||
+        width <= 0 ||
+        height <= 0 ||
+        x + width > _width ||
+        y + height > _height) {
       throw const ViewerException(
         kind: ViewerFailureKind.engine,
         code: 'outOfRange',
@@ -231,7 +244,10 @@ class FakeViewerDocument implements ViewerDocument {
     _push();
     _instances = <ViewerInstanceInfo>[
       for (final instance in _instances)
-        if (instance.x >= x && instance.y >= y && instance.x < x + width && instance.y < y + height)
+        if (instance.x >= x &&
+            instance.y >= y &&
+            instance.x < x + width &&
+            instance.y < y + height)
           ViewerInstanceInfo(
             id: instance.id,
             resource: instance.resource,
@@ -244,6 +260,9 @@ class FakeViewerDocument implements ViewerDocument {
     _height = height;
     return _frame();
   }
+
+  @override
+  Future<ViewerFrame> rotateAngle(double degrees) => rotate(quarterTurns: 1);
 
   @override
   Future<ViewerFrame> rotate({required int quarterTurns}) async {
@@ -308,7 +327,10 @@ class FakeViewerDocument implements ViewerDocument {
   }
 
   @override
-  Future<Uint8List> encode(ViewerExportFormat format) async {
+  Future<Uint8List> encode(
+    ViewerExportFormat format, {
+    PngMetadata metadata = PngMetadata.pixels,
+  }) async {
     calls.add('encode:${format.name}');
     if (format == ViewerExportFormat.jpeg && !_opaque) {
       throw const ViewerException(
@@ -359,7 +381,9 @@ class FakeViewerBackend implements ViewerBackend {
       if (path.contains(entry.key)) throw entry.value;
     }
     final name = fileNameOf(path);
-    final transparent = name.toLowerCase().contains('transparent') ? false : opaque;
+    final transparent = name.toLowerCase().contains('transparent')
+        ? false
+        : opaque;
     final document = FakeViewerDocument(
       path: path,
       width: width,

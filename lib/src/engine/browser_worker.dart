@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ffi';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
@@ -32,6 +33,9 @@ class _BrowsingWorker {
   BrowseSource? _active;
   ImageExecutor? _executor;
   ImageJob? _job;
+  // The serialized read owns the raster until _wire copies it into the
+  // isolate message. Never send a view of native memory across isolates.
+  int _raster = 0;
   String? _prefetching;
 
   Future<ImageViewResult> _submit(
@@ -48,7 +52,25 @@ class _BrowsingWorker {
       while (!job.poll().isTerminal) {
         await Future<void>.delayed(const Duration(milliseconds: 2));
       }
-      return job.result();
+      final r = job.resultOwnedAddress();
+      _raster = r.rasterAddress;
+      if (r.size != r.width * r.height * 4 || r.dataAddress == 0) {
+        throw StateError('Invalid native raster');
+      }
+      return ImageViewResult(
+        raster: (
+          width: r.width,
+          height: r.height,
+          rgba: Pointer<Uint8>.fromAddress(r.dataAddress).asTypedList(r.size),
+        ),
+        frame: r.frame,
+        flags: r.flags,
+        generation: r.generation,
+        decodedBytes: r.decodedBytes,
+        workingBytes: r.workingBytes,
+        outputBytes: r.outputBytes,
+        cacheBytes: r.cacheBytes,
+      );
     } finally {
       _job = null;
       await job.close();
@@ -241,6 +263,21 @@ class _BrowsingWorker {
     BrowseRegion? region,
     int? id,
   }) async {
+    final release = OwnedRasterReleaser.of(libraryPath);
+    try {
+      return await _readFrame(path, index, region, id);
+    } finally {
+      release.releaseAddress(_raster);
+      _raster = 0;
+    }
+  }
+
+  Future<Map<String, Object?>?> _readFrame(
+    String path,
+    int? index,
+    BrowseRegion? region,
+    int? id,
+  ) async {
     final runtime = await _ensureRuntime();
     final active = _active;
     if (index != null && active != null && active.path == path) {

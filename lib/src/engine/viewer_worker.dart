@@ -5,10 +5,19 @@ import 'dart:typed_data';
 import 'package:quirewise_image/quirewise_image.dart';
 
 import '../models.dart';
+import 'browse_source.dart';
+import 'image_exports.dart';
 import '../viewer_exception.dart';
 
 const List<int> _pngSignature = <int>[
-  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+  0x89,
+  0x50,
+  0x4E,
+  0x47,
+  0x0D,
+  0x0A,
+  0x1A,
+  0x0A,
 ];
 
 /// One background isolate owns one native project.
@@ -105,8 +114,79 @@ class _NativeWorker {
   QuirewiseImageRuntime? _runtime;
   ImageProject? _project;
   ImageSnapshot? _initial;
+  ImagePixels16Edit? _precision;
+  Uint8List? _pngSource;
+
+  Uint8List _pngCopy(Uint8List png, Object? policy) {
+    final source = _pngSource;
+    if (source == null || policy == PngMetadata.pixels.name) return png;
+    return copyCompatibleChunks(
+      source,
+      png,
+      privateCopy: policy == PngMetadata.privateCopy.name,
+    );
+  }
+
+  ViewerFrame _preview16(Uint8List png) {
+    final decoded = QuirewisePrecision.decodeLoss(_runtime!, png);
+    return ViewerFrame(
+      snapshot: ViewerSnapshotView(
+        width: decoded.loss.sourceWidth,
+        height: decoded.loss.sourceHeight,
+        instances: const [],
+        diagnostics: ViewerDiagnostics(
+          source: ViewerSourceFormat.png,
+          lossySource: false,
+          metadataDiscarded: false,
+          exifOrientationPresent: false,
+          exifOrientation: 0,
+          opaque: pixelsOpaque(decoded.rgba),
+          bitDepthReduced: true,
+        ),
+      ),
+      rgba: decoded.rgba,
+    );
+  }
+
+  Object _edit16(
+    ImagePixels16Edit edit,
+    String command,
+    Map<Object?, Object?> args,
+  ) {
+    switch (command) {
+      case 'rotate':
+        edit.rotate(args['quarterTurns'] as int);
+      case 'crop':
+        edit.crop(
+          args['x'] as int,
+          args['y'] as int,
+          args['width'] as int,
+          args['height'] as int,
+        );
+      case 'undo':
+        edit.undo();
+      case 'original':
+        return TransferableTypedData.fromList([
+          _preview16(edit.originalPng()).rgba,
+        ]);
+      case 'encode' when args['format'] == 'png':
+        return TransferableTypedData.fromList([
+          _pngCopy(edit.encodePng(), args['metadata']),
+        ]);
+      default:
+        throw UnsupportedError('16 位 PNG 仅支持直角旋转、裁剪和 PNG 导出。');
+    }
+    try {
+      return _encodeFrame(_preview16(edit.encodePng()));
+    } catch (_) {
+      if (command != 'undo') edit.undo();
+      rethrow;
+    }
+  }
 
   Future<Object?> handle(String command, Map<Object?, Object?> args) async {
+    final edit = _precision;
+    if (edit != null && command != 'close') return _edit16(edit, command, args);
     switch (command) {
       case 'open':
         return _open();
@@ -114,10 +194,7 @@ class _NativeWorker {
         return _duplicate(args['id'] as String);
       case 'grayscale':
         return _edit(
-          () => _project!.apply(
-            args['id'] as String,
-            ImageOperation.grayscale,
-          ),
+          () => _project!.apply(args['id'] as String, ImageOperation.grayscale),
         );
       case 'crop':
         return _edit(
@@ -132,6 +209,10 @@ class _NativeWorker {
         return _edit(
           () => _project!.rotate(quarterTurns: args['quarterTurns'] as int),
         );
+      case 'angle':
+        return _edit(
+          () => _project!.rotateAngle(angleDegrees: args['degrees'] as double),
+        );
       case 'scale':
         return _edit(
           () => _project!.scale(
@@ -144,7 +225,7 @@ class _NativeWorker {
       case 'original':
         return _original();
       case 'encode':
-        return _encode(args['format'] as String);
+        return _encode(args['format'] as String, args['metadata']);
       case 'close':
         await _close();
         return true;
@@ -175,11 +256,32 @@ class _NativeWorker {
     final runtime = QuirewiseImageRuntime.load(libraryPath: libraryPath);
     _runtime = runtime;
     try {
-      final project = await _openContent(runtime, bytes);
-      _project = project;
-      final initial = await project.snapshot();
-      _initial = initial;
-      final frame = await _frameOf(initial);
+      final ViewerFrame frame;
+      if (bytes.length > 25 &&
+          _pngSignature.asMap().entries.every((e) => bytes[e.key] == e.value)) {
+        _pngSource = bytes;
+      }
+      if (_pngSource != null && bytes[24] == 16) {
+        final header = ByteData.sublistView(bytes);
+        final w = header.getUint32(16), h = header.getUint32(20);
+        if (w > viewerMaxDimension ||
+            h > viewerMaxDimension ||
+            w * h > viewerMaxPixels) {
+          throw const ViewerException(
+            kind: ViewerFailureKind.engine,
+            code: 'tooLarge',
+            detail: 'png16.size',
+          );
+        }
+        _precision = QuirewisePrecision.createPixels16Edit(runtime, bytes);
+        frame = _preview16(bytes);
+      } else {
+        final project = await _openContent(runtime, bytes);
+        _project = project;
+        final initial = await project.snapshot();
+        _initial = initial;
+        frame = await _frameOf(initial);
+      }
       final opened = ViewerOpened(
         path: path,
         fileSize: bytes.length,
@@ -217,8 +319,7 @@ class _NativeWorker {
         }
       }
     }
-    final isJpeg =
-        bytes.length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xD8;
+    final isJpeg = bytes.length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xD8;
     if (isPng || isJpeg) return runtime.openBytes(bytes);
     final isText =
         bytes.length >= 4 &&
@@ -226,10 +327,7 @@ class _NativeWorker {
         bytes[1] == 0x77 && // w
         bytes[2] == 0x69 && // i
         bytes[3] == 0x72; // r
-    return runtime.openIr(
-      bytes,
-      isText ? IrEncoding.text : IrEncoding.binary,
-    );
+    return runtime.openIr(bytes, isText ? IrEncoding.text : IrEncoding.binary);
   }
 
   Future<ViewerFrame> _frameOf(ImageSnapshot snapshot) async {
@@ -271,11 +369,10 @@ class _NativeWorker {
     ImageSource.irBinary => ViewerSourceFormat.qwb,
   };
 
-  Map<String, Object?> _encodeFrame(ViewerFrame frame) =>
-      <String, Object?>{
-        'snapshot': frame.snapshot.toMap(),
-        'rgba': TransferableTypedData.fromList(<TypedData>[frame.rgba]),
-      };
+  Map<String, Object?> _encodeFrame(ViewerFrame frame) => <String, Object?>{
+    'snapshot': frame.snapshot.toMap(),
+    'rgba': TransferableTypedData.fromList(<TypedData>[frame.rgba]),
+  };
 
   Future<Map<String, Object?>> _duplicate(String id) async {
     // Match the upstream examples/dart editor: place the clone immediately to
@@ -306,7 +403,10 @@ class _NativeWorker {
     return TransferableTypedData.fromList(<TypedData>[raster.rgba]);
   }
 
-  Future<TransferableTypedData> _encode(String formatName) async {
+  Future<TransferableTypedData> _encode(
+    String formatName,
+    Object? policy,
+  ) async {
     final format = ViewerExportFormat.values.firstWhere(
       (value) => value.name == formatName,
       orElse: () => throw ViewerException(
@@ -320,7 +420,10 @@ class _NativeWorker {
     final snapshot = await _project!.snapshot();
     try {
       final Uint8List bytes = switch (format) {
-        ViewerExportFormat.png => await snapshot.encode(ImageOutput.png),
+        ViewerExportFormat.png => _pngCopy(
+          await snapshot.encode(ImageOutput.png),
+          policy,
+        ),
         ViewerExportFormat.jpeg => await snapshot.encode(ImageOutput.jpeg),
         ViewerExportFormat.qwir => await snapshot.saveIr(IrEncoding.text),
         ViewerExportFormat.qwb => await snapshot.saveIr(IrEncoding.binary),
@@ -332,6 +435,9 @@ class _NativeWorker {
   }
 
   Future<void> _close() async {
+    _pngSource = null;
+    _precision?.release();
+    _precision = null;
     final initial = _initial;
     final project = _project;
     final runtime = _runtime;

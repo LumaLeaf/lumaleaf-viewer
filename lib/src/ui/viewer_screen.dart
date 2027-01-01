@@ -1,4 +1,8 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:isolate';
+import '../engine/image_exports.dart';
+import 'precision_dialogs.dart';
 import 'dart:ui' as ui;
 
 import 'package:desktop_drop/desktop_drop.dart';
@@ -35,10 +39,7 @@ typedef PickSavePath =
     Future<String?> Function(String suggestedName, List<String> extensions);
 
 Future<List<String>> defaultPickImageFiles() async {
-  const group = XTypeGroup(
-    label: '图片与工程',
-    extensions: viewerOpenExtensions,
-  );
+  const group = XTypeGroup(label: '图片与工程', extensions: viewerOpenExtensions);
   final files = await openFiles(acceptedTypeGroups: const <XTypeGroup>[group]);
   return <String>[for (final file in files) file.path];
 }
@@ -166,7 +167,9 @@ class _ViewerScreenState extends State<ViewerScreen>
 
   bool get _footerShown {
     if (_isEditing) return false;
-    if (!_focusMode && _prefs.bottomBarMode == BottomBarMode.pinned) return true;
+    if (!_focusMode && _prefs.bottomBarMode == BottomBarMode.pinned) {
+      return true;
+    }
     return _pointerNearBottom ||
         _focusTabReveal ||
         _footerHasFocus ||
@@ -177,7 +180,9 @@ class _ViewerScreenState extends State<ViewerScreen>
   @override
   void initState() {
     super.initState();
-    PerfTrace.mark('screen.init', <String, Object?>{'initialPaths': widget.initialPaths.length});
+    PerfTrace.mark('screen.init', <String, Object?>{
+      'initialPaths': widget.initialPaths.length,
+    });
     _canvas = ViewerCanvasController()..addListener(_onCanvasChanged);
     _rootFocus.addListener(_onRootFocusChanged);
     _sliderFocus.addListener(_onSliderFocusChanged);
@@ -252,7 +257,9 @@ class _ViewerScreenState extends State<ViewerScreen>
     if (_browser.noticeSerial != _lastNoticeSerial) {
       _lastNoticeSerial = _browser.noticeSerial;
       final notice = _browser.notice;
-      if (notice != null) _showToast(notice, duration: const Duration(milliseconds: 3600));
+      if (notice != null) {
+        _showToast(notice, duration: const Duration(milliseconds: 3600));
+      }
     }
     final error = _browser.error;
     if (error != null && !identical(error, _lastSeenError)) {
@@ -270,10 +277,12 @@ class _ViewerScreenState extends State<ViewerScreen>
       _lastSeenError = null;
     }
     final displayed = _browser.current;
-    if (!_isEditing && displayed != null &&
+    if (!_isEditing &&
+        displayed != null &&
         _browser.frameSerial == _lastFrameSerial &&
         displayed.snapshot.diagnostics.frameCount > 1 &&
-        _canvas.sourceSize != Size(displayed.width.toDouble(), displayed.height.toDouble())) {
+        _canvas.sourceSize !=
+            Size(displayed.width.toDouble(), displayed.height.toDouble())) {
       _attachViewerImage(displayed);
     }
     if (_browser.frameSerial != _lastFrameSerial) {
@@ -335,7 +344,10 @@ class _ViewerScreenState extends State<ViewerScreen>
   // ---------------------------------------------------------------------------
   // Toasts, edges, hover
 
-  void _showToast(String message, {Duration duration = const Duration(milliseconds: 3000)}) {
+  void _showToast(
+    String message, {
+    Duration duration = const Duration(milliseconds: 3000),
+  }) {
     _toastTimer?.cancel();
     if (!mounted) return;
     setState(() => _toast = message);
@@ -422,11 +434,15 @@ class _ViewerScreenState extends State<ViewerScreen>
   }
 
   void _onHeaderFocus(bool value) {
-    if (_headerHasFocus != value && mounted) setState(() => _headerHasFocus = value);
+    if (_headerHasFocus != value && mounted) {
+      setState(() => _headerHasFocus = value);
+    }
   }
 
   void _onFooterFocus(bool value) {
-    if (_footerHasFocus != value && mounted) setState(() => _footerHasFocus = value);
+    if (_footerHasFocus != value && mounted) {
+      setState(() => _footerHasFocus = value);
+    }
   }
 
   void _onRootFocusChanged() {
@@ -437,7 +453,9 @@ class _ViewerScreenState extends State<ViewerScreen>
 
   void _onSliderFocusChanged() {
     final focused = _sliderFocus.hasFocus;
-    if (focused != _sliderFocused && mounted) setState(() => _sliderFocused = focused);
+    if (focused != _sliderFocused && mounted) {
+      setState(() => _sliderFocused = focused);
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -534,7 +552,10 @@ class _ViewerScreenState extends State<ViewerScreen>
       if (!_cropActive) _beginCrop();
       return KeyEventResult.handled;
     }
-    if (_isEditing && !repeat && key == LogicalKeyboardKey.enter && _cropActive) {
+    if (_isEditing &&
+        !repeat &&
+        key == LogicalKeyboardKey.enter &&
+        _cropActive) {
       unawaited(_applyCrop());
       return KeyEventResult.handled;
     }
@@ -950,6 +971,30 @@ class _ViewerScreenState extends State<ViewerScreen>
           enabled: current != null,
           child: _menuRow(c, Icons.info_outline, '图片信息与引擎…', null),
         ),
+        if (current?.snapshot.diagnostics.source == ViewerSourceFormat.png)
+          PopupMenuItem<String>(
+            value: 'metadata',
+            height: 34,
+            child: _menuRow(c, Icons.privacy_tip_outlined, 'PNG 元数据…', null),
+          ),
+        if (current != null && current.snapshot.diagnostics.frameCount > 1)
+          PopupMenuItem<String>(
+            value: 'frame',
+            height: 34,
+            child: _menuRow(c, Icons.photo_outlined, '导出当前帧或页面…', null),
+          ),
+        if (current?.snapshot.diagnostics.animated == true)
+          PopupMenuItem<String>(
+            value: 'animation',
+            height: 34,
+            child: _menuRow(c, Icons.movie_outlined, '另存为 APNG…', null),
+          ),
+        if (current != null)
+          PopupMenuItem<String>(
+            value: 'compose',
+            height: 34,
+            child: _menuRow(c, Icons.collections_outlined, '多图合成 APNG…', null),
+          ),
         const PopupMenuDivider(height: 7),
         PopupMenuItem<String>(
           value: 'toggle-bar',
@@ -957,7 +1002,9 @@ class _ViewerScreenState extends State<ViewerScreen>
           child: _menuRow(
             c,
             Icons.vertical_align_bottom,
-            _prefs.bottomBarMode == BottomBarMode.pinned ? '切换底栏为自动隐藏' : '切换底栏为固定显示',
+            _prefs.bottomBarMode == BottomBarMode.pinned
+                ? '切换底栏为自动隐藏'
+                : '切换底栏为固定显示',
             'A',
           ),
         ),
@@ -994,6 +1041,15 @@ class _ViewerScreenState extends State<ViewerScreen>
       case 'info':
         await _showImageInfo();
         break;
+      case 'metadata':
+      case 'frame':
+      case 'animation':
+      case 'compose':
+        final image = _browser.current;
+        if (image != null && image.path == current?.path) {
+          await _exportImage(image, selected);
+        }
+        break;
       case 'toggle-bar':
         _toggleBottomBar();
         break;
@@ -1018,10 +1074,7 @@ class _ViewerScreenState extends State<ViewerScreen>
         Icon(icon, size: 15, color: c.textSecondary),
         const SizedBox(width: 8),
         Expanded(
-          child: Text(
-            label,
-            style: T.ui12.copyWith(color: c.text),
-          ),
+          child: Text(label, style: T.ui12.copyWith(color: c.text)),
         ),
         if (shortcut != null) ...[
           const SizedBox(width: 18),
@@ -1046,6 +1099,110 @@ class _ViewerScreenState extends State<ViewerScreen>
       storePath: widget.preferencesPath,
       onChanged: _updatePrefs,
     );
+  }
+
+  bool _exporting = false;
+  Future<void> _exportImage(BrowserImageRecord current, String action) async {
+    if (_exporting) return;
+    _exporting = true;
+    if (_browser.playing) _browser.togglePlayback();
+    try {
+      final library = current.engine.libraryPath;
+      final base = p.basenameWithoutExtension(current.path);
+      final single = action == 'frame', compose = action == 'compose';
+      final index = current.snapshot.diagnostics.frameIndex;
+      final png = single || action == 'metadata';
+      final ext = png ? 'png' : 'apng';
+      final Uint8List bytes;
+      if (action == 'metadata') {
+        final info = await inspectPng(library, current.path);
+        if (!mounted) return;
+        final all = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => ViewerDialogShell(
+            c: _colors,
+            title: 'PNG 元数据',
+            actions: [
+              ViewerOutlinedButton(
+                c: _colors,
+                label: '取消',
+                onTap: () => Navigator.pop(ctx),
+              ),
+              ViewerOutlinedButton(
+                c: _colors,
+                label: '仅保留像素',
+                onTap: () => Navigator.pop(ctx, true),
+              ),
+              ViewerFilledButton(
+                c: _colors,
+                label: '移除个人信息',
+                onTap: () => Navigator.pop(ctx, false),
+              ),
+            ],
+            child: SingleChildScrollView(
+              child: Text(
+                '${info.summary}\n\n移除个人信息会删除 EXIF、文本和时间块，保留其他数据。未知扩展块或图像本身仍可能包含个人信息。\n\n仅保留像素会同时移除色彩配置，外观可能变化。两种操作均另存副本。',
+                style: TextStyle(color: _colors.text, height: 1.6),
+              ),
+            ),
+          ),
+        );
+        if (all == null || !mounted) return;
+        bytes = await Isolate.run(() => filterPng(info.bytes, stripAll: all));
+      } else {
+        final paths = compose
+            ? await (widget.pickFiles ?? defaultPickImageFiles)()
+            : [current.path];
+        if (!mounted || paths.isEmpty) return;
+        if (compose && paths.length < 2) {
+          _showToast('请选择至少两张同尺寸的静态图片。');
+          return;
+        }
+        final settings = single
+            ? null
+            : await animationOptions(context, _colors, composing: compose);
+        if (!mounted || (!single && settings == null)) return;
+        _showToast('正在生成 8 位副本…');
+        final result = await renderSequence(
+          library,
+          paths,
+          singleFrame: single ? index : null,
+          delayMs: settings?.delay,
+          loops: settings?.loops,
+        );
+        bytes = result.bytes;
+        if (!mounted) return;
+        if (!single &&
+            await showDialog<bool>(
+                  context: context,
+                  builder: (ctx) => AnimationPreview(_colors, result.preview),
+                ) !=
+                true) {
+          return;
+        }
+      }
+      if (!mounted) return;
+      final suffix = single
+          ? 'frame-${index + 1}'
+          : png
+          ? 'clean'
+          : 'animation';
+      final target = await (widget.pickSavePath ?? defaultPickSavePath)(
+        '$base-$suffix.$ext',
+        [ext],
+      );
+      if (target == null || target.isEmpty || !mounted) return;
+      await writeNewCopy(withExtension(target, ext), bytes);
+      if (mounted) _showToast('副本已保存，原件未改动。');
+    } on FileSystemException {
+      if (mounted) _showToast('无法读写文件，请确认权限并使用尚不存在的新文件名。');
+    } on FormatException catch (error) {
+      if (mounted) _showToast(error.message);
+    } catch (_) {
+      if (mounted) _showToast('此文件无法按所选方式导出。请检查格式和尺寸。');
+    } finally {
+      _exporting = false;
+    }
   }
 
   Future<void> _showImageInfo() async {
@@ -1222,7 +1379,10 @@ class _ViewerScreenState extends State<ViewerScreen>
 
   Future<void> _undoEdit() async {
     final session = _editSession;
-    if (session == null || !session.canUndo || _cropActive || session.showingOriginal) {
+    if (session == null ||
+        !session.canUndo ||
+        _cropActive ||
+        session.showingOriginal) {
       return;
     }
     await _runEditAction(session.undo);
@@ -1233,7 +1393,11 @@ class _ViewerScreenState extends State<ViewerScreen>
     if (session == null || !session.canEdit || _cropActive) return;
     final snapshot = session.snapshot;
     if (snapshot == null) return;
-    final ratio = await showScaleDialog(context, c: _colors, snapshot: snapshot);
+    final ratio = await showScaleDialog(
+      context,
+      c: _colors,
+      snapshot: snapshot,
+    );
     if (!mounted || ratio == null || _editSession != session) return;
     await _runEditAction(
       () => session.scale(
@@ -1251,14 +1415,19 @@ class _ViewerScreenState extends State<ViewerScreen>
 
   Future<void> _toggleCompare() async {
     final session = _editSession;
-    if (session == null || session.busy || session.loading || _cropActive) return;
+    if (session == null || session.busy || session.loading || _cropActive) {
+      return;
+    }
     if (!session.canCompare && !session.showingOriginal) return;
     await _runEditAction(session.toggleOriginal);
   }
 
   void _beginCrop() {
     final session = _editSession;
-    if (session == null || session.busy || session.loading || !session.canEdit) {
+    if (session == null ||
+        session.busy ||
+        session.loading ||
+        !session.canEdit) {
       return;
     }
     final snapshot = session.snapshot;
@@ -1326,7 +1495,10 @@ class _ViewerScreenState extends State<ViewerScreen>
   Future<void> _showLayers(BuildContext anchorContext) async {
     final session = _editSession;
     final snapshot = session?.snapshot;
-    if (session == null || snapshot == null || !session.canEdit || _cropActive) {
+    if (session == null ||
+        snapshot == null ||
+        !session.canEdit ||
+        _cropActive) {
       return;
     }
     final c = _colors;
@@ -1417,8 +1589,13 @@ class _ViewerScreenState extends State<ViewerScreen>
     final snapshot = session.snapshot;
     if (snapshot == null) return;
     _hideEdgeArrows();
-    final format = await showExportDialog(context, c: _colors, snapshot: snapshot);
-    if (!mounted || format == null || _editSession != session) return;
+    final choice = await showExportDialog(
+      context,
+      c: _colors,
+      snapshot: snapshot,
+    );
+    if (!mounted || choice == null || _editSession != session) return;
+    final format = choice.format;
     final base = p.basenameWithoutExtension(session.path);
     final suggested = '$base-edited.${format.extension}';
     final String? requested;
@@ -1437,7 +1614,11 @@ class _ViewerScreenState extends State<ViewerScreen>
       return;
     }
     try {
-      final saved = await session.exportTo(format, requested);
+      final saved = await session.exportTo(
+        format,
+        requested,
+        metadata: choice.metadata,
+      );
       if (!mounted || _editSession != session) return;
       _showToast('已另存为 ${fileNameOf(saved)} · 原件未改动');
       await _exitEdit();
@@ -1550,13 +1731,12 @@ class _ViewerScreenState extends State<ViewerScreen>
   // ---------------------------------------------------------------------------
   // Build
 
-  Widget _topBarWidget(
-    InkColors c, {
-    bool overlay = false,
-  }) {
+  Widget _topBarWidget(InkColors c, {bool overlay = false}) {
     final mode = _isEditing
         ? ViewerChromeMode.editing
-        : (_browser.hasSession ? ViewerChromeMode.viewing : ViewerChromeMode.empty);
+        : (_browser.hasSession
+              ? ViewerChromeMode.viewing
+              : ViewerChromeMode.empty);
     final title = _isEditing
         ? (_editSession?.title ?? _browser.displayTitle)
         : (_browser.hasSession ? _browser.displayTitle : null);
@@ -1609,15 +1789,18 @@ class _ViewerScreenState extends State<ViewerScreen>
     final canNext = canEdge && _browser.canGoNext;
     final showPrev =
         canPrev && !_browser.loading && _edgeHover == EdgeSide.previous;
-    final showNext = canNext && !_browser.loading && _edgeHover == EdgeSide.next;
+    final showNext =
+        canNext && !_browser.loading && _edgeHover == EdgeSide.next;
     return ImageCanvas(
       key: const ValueKey<String>('viewer-image-canvas'),
       canvas: _canvas,
       c: c,
       image: image,
       cancelRegion: _browser.engine.cancelRegion,
-      loadRegion: !editing && !_browser.loading && current != null && current.isPreview
-          ? (region) => _browser.renderRegion(current, region) : null,
+      loadRegion:
+          !editing && !_browser.loading && current != null && current.isPreview
+          ? (region) => _browser.renderRegion(current, region)
+          : null,
       dark: _dark,
       transparentImage: !opaque,
       backdrop: _prefs.backdrop,
@@ -1650,7 +1833,13 @@ class _ViewerScreenState extends State<ViewerScreen>
         fit: StackFit.expand,
         children: [
           canvas,
-          Positioned.fill(child: _InitialErrorView(c: c, browser: _browser, onOpen: () => unawaited(_openDialog()))),
+          Positioned.fill(
+            child: _InitialErrorView(
+              c: c,
+              browser: _browser,
+              onOpen: () => unawaited(_openDialog()),
+            ),
+          ),
         ],
       );
     }
@@ -1741,8 +1930,9 @@ class _ViewerScreenState extends State<ViewerScreen>
       children: [
         _topBarWidget(c),
         Expanded(child: _buildStage(c)),
-        if(_stripVisible) _stripWidget(c),
-        if(hasCurrent) SizedBox(height: 36, child: _footerWidget(c, overlay: false)),
+        if (_stripVisible) _stripWidget(c),
+        if (hasCurrent)
+          SizedBox(height: 36, child: _footerWidget(c, overlay: false)),
       ],
     );
   }
@@ -1766,7 +1956,7 @@ class _ViewerScreenState extends State<ViewerScreen>
       fit: StackFit.expand,
       children: [
         content,
-        if(_stripVisible)
+        if (_stripVisible)
           Positioned(
             left: 0,
             right: 0,
@@ -1779,7 +1969,7 @@ class _ViewerScreenState extends State<ViewerScreen>
               ),
             ),
           ),
-        if(current != null)
+        if (current != null)
           Positioned(
             left: 0,
             right: 0,
@@ -1792,7 +1982,7 @@ class _ViewerScreenState extends State<ViewerScreen>
               ),
             ),
           ),
-        if(_focusMode)
+        if (_focusMode)
           Positioned(
             left: 0,
             right: 0,
@@ -1841,6 +2031,21 @@ class _ViewerScreenState extends State<ViewerScreen>
               !session.showingOriginal,
           onExit: () => unawaited(_requestExitEdit()),
           onUndo: () => unawaited(_undoEdit()),
+          precision: snapshot?.diagnostics.bitDepthReduced ?? false,
+          onAngle: () async {
+            final image = session.image;
+            if (image == null || !session.canEdit) return;
+            final angle = await showDialog<double>(
+              context: context,
+              builder: (_) => AngleDialog(c, image),
+            );
+            if (mounted &&
+                angle != null &&
+                session == _editSession &&
+                session.canEdit) {
+              await _runEditAction(() => session.rotateAngle(angle));
+            }
+          },
           onRotateLeft: () => unawaited(_rotateActual(false)),
           onRotateRight: () => unawaited(_rotateActual(true)),
           onCrop: _toggleCropButton,
@@ -1857,14 +2062,17 @@ class _ViewerScreenState extends State<ViewerScreen>
             fit: StackFit.expand,
             children: [
               _buildStage(c),
-              if(!_editImageAttached && !session.failed)
+              if (!_editImageAttached && !session.failed)
                 Positioned(
                   top: 12,
                   left: 0,
                   right: 0,
                   child: Center(
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 11,
+                        vertical: 6,
+                      ),
                       decoration: BoxDecoration(
                         color: viewerToastSurface(c),
                         borderRadius: BorderRadius.circular(6),
@@ -1919,56 +2127,80 @@ class _ViewerScreenState extends State<ViewerScreen>
           top: 10,
           bottom: 10,
           width: 5,
-          child: _ResizeHandle(edge: ResizeEdge.left, cursor: SystemMouseCursors.resizeLeftRight),
+          child: _ResizeHandle(
+            edge: ResizeEdge.left,
+            cursor: SystemMouseCursors.resizeLeftRight,
+          ),
         ),
         Positioned(
           right: 0,
           top: 10,
           bottom: 10,
           width: 5,
-          child: _ResizeHandle(edge: ResizeEdge.right, cursor: SystemMouseCursors.resizeLeftRight),
+          child: _ResizeHandle(
+            edge: ResizeEdge.right,
+            cursor: SystemMouseCursors.resizeLeftRight,
+          ),
         ),
         Positioned(
           top: 0,
           left: 10,
           right: 10,
           height: 4,
-          child: _ResizeHandle(edge: ResizeEdge.top, cursor: SystemMouseCursors.resizeUpDown),
+          child: _ResizeHandle(
+            edge: ResizeEdge.top,
+            cursor: SystemMouseCursors.resizeUpDown,
+          ),
         ),
         Positioned(
           bottom: 0,
           left: 10,
           right: 10,
           height: 5,
-          child: _ResizeHandle(edge: ResizeEdge.bottom, cursor: SystemMouseCursors.resizeUpDown),
+          child: _ResizeHandle(
+            edge: ResizeEdge.bottom,
+            cursor: SystemMouseCursors.resizeUpDown,
+          ),
         ),
         Positioned(
           left: 0,
           top: 0,
           width: 10,
           height: 10,
-          child: _ResizeHandle(edge: ResizeEdge.topLeft, cursor: SystemMouseCursors.resizeUpLeftDownRight),
+          child: _ResizeHandle(
+            edge: ResizeEdge.topLeft,
+            cursor: SystemMouseCursors.resizeUpLeftDownRight,
+          ),
         ),
         Positioned(
           right: 0,
           top: 0,
           width: 10,
           height: 10,
-          child: _ResizeHandle(edge: ResizeEdge.topRight, cursor: SystemMouseCursors.resizeUpRightDownLeft),
+          child: _ResizeHandle(
+            edge: ResizeEdge.topRight,
+            cursor: SystemMouseCursors.resizeUpRightDownLeft,
+          ),
         ),
         Positioned(
           left: 0,
           bottom: 0,
           width: 10,
           height: 10,
-          child: _ResizeHandle(edge: ResizeEdge.bottomLeft, cursor: SystemMouseCursors.resizeUpRightDownLeft),
+          child: _ResizeHandle(
+            edge: ResizeEdge.bottomLeft,
+            cursor: SystemMouseCursors.resizeUpRightDownLeft,
+          ),
         ),
         Positioned(
           right: 0,
           bottom: 0,
           width: 10,
           height: 10,
-          child: _ResizeHandle(edge: ResizeEdge.bottomRight, cursor: SystemMouseCursors.resizeUpLeftDownRight),
+          child: _ResizeHandle(
+            edge: ResizeEdge.bottomRight,
+            cursor: SystemMouseCursors.resizeUpLeftDownRight,
+          ),
         ),
       ],
     );
@@ -1994,13 +2226,9 @@ class _ViewerScreenState extends State<ViewerScreen>
       fit: StackFit.expand,
       children: [
         body,
-        if(_dragging)
-          DropOverlay(
-            message: _isEditing
-                ? '请先保留或放弃当前编辑，再拖入其他图片'
-                : '松手打开图片',
-          ),
-        if(_toast != null)
+        if (_dragging)
+          DropOverlay(message: _isEditing ? '请先保留或放弃当前编辑，再拖入其他图片' : '松手打开图片'),
+        if (_toast != null)
           Positioned(
             left: 24,
             right: 24,
@@ -2072,7 +2300,8 @@ class _ResizeHandle extends StatelessWidget {
       cursor: cursor,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onPanStart: (_) => unawaited(windowManager.startResizing(edge).catchError((_) {})),
+        onPanStart: (_) =>
+            unawaited(windowManager.startResizing(edge).catchError((_) {})),
         child: const SizedBox.expand(),
       ),
     );

@@ -101,8 +101,7 @@ class EditSession extends ChangeNotifier {
     );
   }
 
-  ui.Image? get displayedImage =>
-      _showingOriginal ? _originalImage : _image;
+  ui.Image? get displayedImage => _showingOriginal ? _originalImage : _image;
 
   ViewerInstanceInfo? get selectedInstance {
     final snapshot = this.snapshot;
@@ -172,7 +171,8 @@ class EditSession extends ChangeNotifier {
     _error = null;
     final previousSelection = _selectedInstanceId;
     final previousIds = {
-      for (final instance in snapshot?.instances ?? const <ViewerInstanceInfo>[])
+      for (final instance
+          in snapshot?.instances ?? const <ViewerInstanceInfo>[])
         instance.id,
     };
     if (!_disposed) notifyListeners();
@@ -235,6 +235,11 @@ class EditSession extends ChangeNotifier {
     editDelta: 1,
   );
 
+  Future<void> rotateAngle(double degrees) async {
+    if (degrees % 360 == 0) return;
+    await _apply((document) => document.rotateAngle(degrees), editDelta: 1);
+  }
+
   Future<void> duplicateSelected() async {
     final selected = selectedInstance;
     if (selected == null) return;
@@ -248,10 +253,7 @@ class EditSession extends ChangeNotifier {
   Future<void> grayscaleSelected() async {
     final selected = selectedInstance;
     if (selected == null) return;
-    await _apply(
-      (document) => document.grayscale(selected.id),
-      editDelta: 1,
-    );
+    await _apply((document) => document.grayscale(selected.id), editDelta: 1);
   }
 
   Future<void> crop({
@@ -266,10 +268,8 @@ class EditSession extends ChangeNotifier {
 
   Future<void> scale({required int numerator, required int denominator}) =>
       _apply(
-        (document) => document.scale(
-          numerator: numerator,
-          denominator: denominator,
-        ),
+        (document) =>
+            document.scale(numerator: numerator, denominator: denominator),
         editDelta: 1,
       );
 
@@ -323,7 +323,11 @@ class EditSession extends ChangeNotifier {
   /// Encodes the current project and writes it to a new file atomically. The
   /// opened file is never an allowed destination. Failures leave the session
   /// and all edits intact.
-  Future<String> exportTo(ViewerExportFormat format, String requestedPath) async {
+  Future<String> exportTo(
+    ViewerExportFormat format,
+    String requestedPath, {
+    PngMetadata metadata = PngMetadata.pixels,
+  }) async {
     final document = _document;
     if (document == null) {
       throw const ViewerException(
@@ -346,7 +350,7 @@ class EditSession extends ChangeNotifier {
     notifyListeners();
     File? temp;
     try {
-      final bytes = await document.encode(format);
+      final bytes = await document.encode(format, metadata: metadata);
       await target.parent.create(recursive: true);
       temp = File('${target.path}.$pid.lumaleaf.tmp');
       await temp.writeAsBytes(bytes, flush: true);

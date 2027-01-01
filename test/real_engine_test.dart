@@ -40,12 +40,12 @@ void main() {
         reason: 'The bundled Windows SDK DLL must exist.');
     final document = await backend.open(_fixture('transparent-2x2.png'));
     addTearDown(document.close);
-    expect(document.opened.engine.version, '0.4.0');
+    expect(document.opened.engine.version, '0.5.0');
     expect(document.opened.engine.abi, 1);
     expect(document.opened.engine.sha256, hasLength(64));
     expect(document.opened.engine.capabilities, contains('edit.grayscale'));
     expect(document.opened.engine.capabilities, contains('diagnostics.encode'));
-    expect(document.opened.engine.capabilities, hasLength(45));
+    expect(document.opened.engine.capabilities, hasLength(52));
     final opened = document.opened.frame;
     expect(opened.snapshot.width, 2);
     expect(opened.snapshot.height, 2);
@@ -235,7 +235,7 @@ void main() {
   });
 
   test('unsupported source variants fail with structured diagnostics', () async {
-    for (final name in <String>['animated-2x2.apng', 'depth16-1x1.png']) {
+    for (final name in <String>['animated-2x2.apng', 'truncated.png']) {
       await expectLater(
         backend.open(_fixture(name)),
         throwsA(

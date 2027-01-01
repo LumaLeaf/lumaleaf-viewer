@@ -10,13 +10,18 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
+$WorkDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($WorkDir)
 if (-not $OutputDir) { $OutputDir = Join-Path $Root 'third_party\quirewise' }
 
 # Keep these revisions aligned with third_party/quirewise/UPSTREAM.md.
 $Pins = [ordered]@{
-  'quirewise-image-sdk' = 'b34905d94a5a38f36429516c8a6f565f62548381'
-  'quirewise-image'     = 'a6347592f4a5be14c5e089dfc5fe14c188eccce9'
-  'quirewise-pixel'     = '274942c3ab05286fa34221a8edb858bc4926be64'
+  'quirewise-color'     = 'e8277acf920c2d9338c2bcaac8fbfaa813d040fe'
+  'quirewise-imgproc'   = '62658fb2f362f56a8aaf674deebf98e0bd508571'
+  'quirewise-vision'    = '173cf2df7ffce39729b5f3c1a3ef82e2cd180252'
+  'quirewise-geometry'  = '5fa0afc64da35072c60a266c7cf2b6d6d5777432'
+  'quirewise-image-sdk' = 'e218d6950cf6551d696a6e626fe2b0dc529287fc'
+  'quirewise-image'     = '3fc80a2418b4e5a4a2591a1056153390cd0dad4a'
+  'quirewise-pixel'     = '11d467f44d102b20f173fac3689c90570ce5b5ab'
   'quirewise-ir'        = 'b78748641a7a33cbb0f5fff334f1e35a8b4ac0e8'
   'quirewise-core'      = '8c26df73182608c0a1e4e1cf36b75c4819587a27'
   'quirewise-types'     = '1fd6726668754c5a03e19951185e716d090515b3'
@@ -24,11 +29,11 @@ $Pins = [ordered]@{
   'quirewise-lzma'      = '6d30198d0d6ef0b09c6a2ba1737c71b3a88035ee'
   'quirewise-ccitt'     = 'a25deed2dd5d49a154c0942189903a04f174b924'
   'quirewise-bzip2'     = '59a8f22baeabee1391f3284d36cf09a44d2c2ec8'
-  'quirewise-png'       = 'fe50792b04ae8328ea3763b3ceaff9db87a3e87f'
-  'quirewise-jpeg'      = '28c40817f139e55fffbaa07276955b82a4ffe13b'
+  'quirewise-png'       = '7a82d9737ec37ebb27eb7990773ee4b77c71a79d'
+  'quirewise-jpeg'      = 'f8fa709c33dd989625fb6bb03c3c204e7758ddc6'
   'quirewise-jp2'       = '220e2027cda1aeb3881426b8589644ee28095d02'
-  'quirewise-tiff'      = '6644d704968cd304ca4285177e8c009846a8af2c'
-  'quirewise-webp'      = '6c8610cc0d168d83449285807c518b726917316b'
+  'quirewise-tiff'      = '00dfdbdeb75c53e54f3d9eb5a9dd275d01685b26'
+  'quirewise-webp'      = 'd86589098ffbd2f8dc97039a0ebdeb8c031239f2'
   'quirewise-jxl'       = '275c23174d788eb7af81e020b6efca4dbef49166'
   'quirewise-av1'       = 'a8aa9709cbc240e3db41f1b8f69bcdeb378a119d'
   'quirewise-hevc'      = 'db93472a762d7b093832b3555a1fe4857c72b8b4'
@@ -107,7 +112,7 @@ $configureArgs = @(
   '-DQUIREWISE_IMAGE_SDK_WERROR=OFF',
   '-DBUILD_TESTING=OFF'
 )
-foreach ($dep in 'image', 'pixel', 'ir', 'core', 'types', 'deflate', 'lzma', 'ccitt', 'bzip2', 'png', 'jpeg', 'jp2', 'tiff', 'webp', 'jxl') {
+foreach ($dep in 'image', 'pixel', 'ir', 'core', 'types', 'deflate', 'lzma', 'ccitt', 'bzip2', 'png', 'jpeg', 'jp2', 'tiff', 'webp', 'jxl', 'geometry', 'color', 'imgproc', 'vision') {
   $var = $dep.ToUpperInvariant()
   $path = Convert-ToFwd (Join-Path $Sources "quirewise-$dep")
   $configureArgs += "-DQUIREWISE_${var}_SOURCE_DIR=$path"

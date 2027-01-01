@@ -68,9 +68,7 @@ class ViewerTopBar extends StatelessWidget {
     final rightWidth = isEditing
         ? 138.0
         : (isViewing ? 32 + 32 + 16 + 138 : 32 + 16 + 138);
-    final leftWidth = isEditing
-        ? 82.0
-        : (isViewing ? 190.0 : 156.0);
+    final leftWidth = isEditing ? 82.0 : (isViewing ? 190.0 : 156.0);
     return LayoutBuilder(
       builder: (context, constraints) {
         final maxTitle = math.max(
@@ -167,7 +165,9 @@ class ViewerTopBar extends StatelessWidget {
                         ViewerTextButton(
                           c: c,
                           label: readOnly ? '只读' : '编辑',
-                          leading: readOnly ? Icons.visibility_outlined : Icons.edit_outlined,
+                          leading: readOnly
+                              ? Icons.visibility_outlined
+                              : Icons.edit_outlined,
                           tooltip: readOnly ? '此格式仅支持浏览' : '进入编辑（E）',
                           enabled: canRotate && !readOnly,
                           height: 30,
@@ -339,7 +339,9 @@ class _WindowButtonState extends State<_WindowButton> {
               child: InkWell(
                 onTap: widget.onTap,
                 onFocusChange: (value) {
-                  if (_focused != value && mounted) setState(() => _focused = value);
+                  if (_focused != value && mounted) {
+                    setState(() => _focused = value);
+                  }
                 },
                 hoverColor: widget.close ? const Color(0xFFC42B1C) : c.hover,
                 focusColor: Colors.transparent,
@@ -438,7 +440,11 @@ class ViewerBottomBar extends StatelessWidget {
       switch (image.snapshot.diagnostics.source) {
         ViewerSourceFormat.png => 'PNG',
         ViewerSourceFormat.jpeg => 'JPEG',
-        ViewerSourceFormat.apng || ViewerSourceFormat.gif || ViewerSourceFormat.webp || ViewerSourceFormat.tiff || ViewerSourceFormat.bmp => image.snapshot.diagnostics.source.label,
+        ViewerSourceFormat.apng ||
+        ViewerSourceFormat.gif ||
+        ViewerSourceFormat.webp ||
+        ViewerSourceFormat.tiff ||
+        ViewerSourceFormat.bmp => image.snapshot.diagnostics.source.label,
         ViewerSourceFormat.qwir => 'QWIR',
         ViewerSourceFormat.qwb => 'QWB',
         ViewerSourceFormat.rgba => 'RGBA',
@@ -494,11 +500,7 @@ class ViewerBottomBar extends StatelessWidget {
                         onTap: onToggleStrip,
                       ),
                       const SizedBox(width: 4),
-                      Container(
-                        width: 1,
-                        height: 14,
-                        color: c.chromeLine,
-                      ),
+                      Container(width: 1, height: 14, color: c.chromeLine),
                       const SizedBox(width: 10),
                     ],
                     Tooltip(
@@ -517,41 +519,57 @@ class ViewerBottomBar extends StatelessWidget {
                       const SizedBox(width: 6),
                       if (facts.animated)
                         ViewerIconButton(
-                          c: c, size: 26, iconSize: 16,
+                          c: c,
+                          size: 26,
+                          iconSize: 16,
                           icon: playing ? Icons.pause : Icons.play_arrow,
                           tooltip: playing ? '暂停动画' : '播放动画',
-                          enabled: !loading, onTap: onTogglePlayback,
+                          enabled: !loading,
+                          onTap: onTogglePlayback,
                         ),
                       ViewerIconButton(
-                        c: c, size: 26, iconSize: 16, icon: Icons.chevron_left,
+                        c: c,
+                        size: 26,
+                        iconSize: 16,
+                        icon: Icons.chevron_left,
                         tooltip: '上一$unit',
                         enabled: !loading && facts.frameIndex > 0,
                         onTap: () => onStepFrame(-1),
                       ),
-                      Text('${facts.frameIndex + 1} / ${facts.frameCount} $unit',
-                        style: T.numSm.copyWith(fontSize: 11.5, color: muted)),
+                      Text(
+                        '${facts.frameIndex + 1} / ${facts.frameCount} $unit',
+                        style: T.numSm.copyWith(fontSize: 11.5, color: muted),
+                      ),
                       ViewerIconButton(
-                        c: c, size: 26, iconSize: 16, icon: Icons.chevron_right,
+                        c: c,
+                        size: 26,
+                        iconSize: 16,
+                        icon: Icons.chevron_right,
                         tooltip: '下一$unit',
-                        enabled: !loading && facts.frameIndex + 1 < facts.frameCount,
+                        enabled:
+                            !loading && facts.frameIndex + 1 < facts.frameCount,
                         onTap: () => onStepFrame(1),
                       ),
                     ],
                     if (!sequence || constraints.maxWidth >= 1050) ...[
-                    const SizedBox(width: 12),
-                    Icon(Icons.aspect_ratio, size: 13, color: muted),
-                    const SizedBox(width: 4),
-                    Text(
-                      '${image.width} × ${image.height}',
-                      style: T.numSm.copyWith(fontSize: 11.5, color: muted),
-                    ),
-                    const SizedBox(width: 12),
-                    Icon(Icons.insert_drive_file_outlined, size: 13, color: muted),
-                    const SizedBox(width: 4),
-                    Text(
-                      formatBytes(image.fileSize),
-                      style: T.numSm.copyWith(fontSize: 11.5, color: muted),
-                    ),
+                      const SizedBox(width: 12),
+                      Icon(Icons.aspect_ratio, size: 13, color: muted),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${image.width} × ${image.height}',
+                        style: T.numSm.copyWith(fontSize: 11.5, color: muted),
+                      ),
+                      const SizedBox(width: 12),
+                      Icon(
+                        Icons.insert_drive_file_outlined,
+                        size: 13,
+                        color: muted,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        formatBytes(image.fileSize),
+                        style: T.numSm.copyWith(fontSize: 11.5, color: muted),
+                      ),
                     ],
                     if (!image.opaque) ...[
                       const SizedBox(width: 4),
@@ -560,7 +578,8 @@ class ViewerBottomBar extends StatelessWidget {
                         icon: switch (backdrop) {
                           TransparentBackdrop.checker => Icons.grid_on,
                           TransparentBackdrop.white => Icons.crop_square,
-                          TransparentBackdrop.black => Icons.check_box_outline_blank,
+                          TransparentBackdrop.black =>
+                            Icons.check_box_outline_blank,
                         },
                         tooltip: '透明背景：${_backdropLabel(backdrop)}（B 切换）',
                         size: 26,
@@ -624,7 +643,14 @@ class ViewerBottomBar extends StatelessWidget {
                       }
                     },
                     itemBuilder: (context) => <PopupMenuEntry<double>>[
-                      for (final preset in const <double>[0.25, 0.5, 1, 2, 4, 8])
+                      for (final preset in const <double>[
+                        0.25,
+                        0.5,
+                        1,
+                        2,
+                        4,
+                        8,
+                      ])
                         PopupMenuItem<double>(
                           value: preset,
                           height: 30,
@@ -665,7 +691,11 @@ class ViewerBottomBar extends StatelessWidget {
                           width: 148,
                           child: Row(
                             children: [
-                              Icon(Icons.tune, size: 14, color: c.textSecondary),
+                              Icon(
+                                Icons.tune,
+                                size: 14,
+                                color: c.textSecondary,
+                              ),
                               const SizedBox(width: 7),
                               Text(
                                 '自定义比例…',
@@ -707,11 +737,7 @@ class ViewerBottomBar extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 2),
-                          Icon(
-                            Icons.expand_more,
-                            size: 14,
-                            color: muted,
-                          ),
+                          Icon(Icons.expand_more, size: 14, color: muted),
                         ],
                       ),
                     ),
@@ -764,9 +790,12 @@ class ViewerBottomBar extends StatelessWidget {
                           child: Slider(
                             key: const ValueKey<String>('zoom-slider'),
                             focusNode: sliderFocusNode,
-                            value: ViewerCanvasController.sliderValueForZoom(zoom),
+                            value: ViewerCanvasController.sliderValueForZoom(
+                              zoom,
+                            ),
                             min: 0,
-                            max: ViewerCanvasController.sliderResolution.toDouble(),
+                            max: ViewerCanvasController.sliderResolution
+                                .toDouble(),
                             divisions: ViewerCanvasController.sliderResolution,
                             onChangeStart: (_) => onSliderStart(),
                             onChanged: onSliderChanged,
@@ -832,6 +861,8 @@ class EditToolbar extends StatelessWidget {
     required this.canSave,
     required this.onExit,
     required this.onUndo,
+    required this.onAngle,
+    required this.precision,
     required this.onRotateLeft,
     required this.onRotateRight,
     required this.onCrop,
@@ -859,6 +890,8 @@ class EditToolbar extends StatelessWidget {
   final bool canSave;
   final VoidCallback onExit;
   final VoidCallback onUndo;
+  final VoidCallback onAngle;
+  final bool precision;
   final VoidCallback onRotateLeft;
   final VoidCallback onRotateRight;
   final VoidCallback onCrop;
@@ -926,6 +959,15 @@ class EditToolbar extends StatelessWidget {
             enabled: editsEnabled,
             onTap: onRotateRight,
           ),
+          if (!precision)
+            _EditIcon(
+              key: const ValueKey<String>('edit-angle'),
+              c: c,
+              icon: Icons.straighten,
+              tooltip: '精细旋转',
+              enabled: editsEnabled,
+              onTap: onAngle,
+            ),
           _EditIcon(
             key: const ValueKey<String>('edit-crop'),
             c: c,
@@ -935,24 +977,28 @@ class EditToolbar extends StatelessWidget {
             enabled: !sessionBusy && (canEditCurrent || cropActive),
             onTap: onCrop,
           ),
-          _EditLabelAction(
-            key: const ValueKey<String>('edit-resize'),
-            c: c,
-            icon: Icons.aspect_ratio,
-            label: '尺寸',
-            tooltip: '调整像素尺寸',
-            enabled: editsEnabled,
-            onTap: onResize,
-          ),
-          _EditLabelAction(
-            key: const ValueKey<String>('edit-grayscale'),
-            c: c,
-            icon: Icons.tonality_outlined,
-            label: '灰度',
-            tooltip: layerCount > 1 ? '将所选图层转换为灰度' : '将图像转换为灰度',
-            enabled: editsEnabled,
-            onTap: onGrayscale,
-          ),
+          if (!precision)
+            _EditLabelAction(
+              key: const ValueKey<String>('edit-resize'),
+              c: c,
+              icon: Icons.aspect_ratio,
+              label: '尺寸',
+              tooltip: '调整像素尺寸',
+              enabled: editsEnabled,
+              onTap: onResize,
+            ),
+          if (!precision)
+            _EditLabelAction(
+              key: const ValueKey<String>('edit-grayscale'),
+              c: c,
+              icon: Icons.tonality_outlined,
+              label: '灰度',
+              tooltip: layerCount > 1 ? '将所选图层转换为灰度' : '将图像转换为灰度',
+              enabled: editsEnabled,
+              onTap: onGrayscale,
+            ),
+          if (precision)
+            Text(' 16 位 PNG  ', style: T.ui12.copyWith(color: accent)),
           _EditLabelAction(
             key: const ValueKey<String>('edit-compare'),
             c: c,
@@ -1151,7 +1197,9 @@ class EmptyCanvas extends StatelessWidget {
       color: viewerEmptyBackdrop(c),
       child: Center(
         child: Padding(
-          padding: EdgeInsets.only(bottom: MediaQuery.sizeOf(context).height * 0.035),
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.sizeOf(context).height * 0.035,
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -1212,7 +1260,9 @@ class _OpenPictureButtonState extends State<_OpenPictureButton> {
             key: const ValueKey<String>('empty-open'),
             onTap: widget.onTap,
             onFocusChange: (value) {
-              if (_focused != value && mounted) setState(() => _focused = value);
+              if (_focused != value && mounted) {
+                setState(() => _focused = value);
+              }
             },
             borderRadius: BorderRadius.circular(7),
             focusColor: Colors.transparent,
@@ -1222,9 +1272,7 @@ class _OpenPictureButtonState extends State<_OpenPictureButton> {
               decoration: BoxDecoration(
                 color: c.solid,
                 borderRadius: BorderRadius.circular(7),
-                border: _focused
-                    ? Border.all(color: c.accent, width: 2)
-                    : null,
+                border: _focused ? Border.all(color: c.accent, width: 2) : null,
               ),
               padding: const EdgeInsets.symmetric(horizontal: 17),
               child: Row(
@@ -1352,10 +1400,7 @@ class DropOverlay extends StatelessWidget {
             decoration: BoxDecoration(
               color: const Color(0xEB12191B),
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: const Color(0xFF40DCB0),
-                width: 2,
-              ),
+              border: Border.all(color: const Color(0xFF40DCB0), width: 2),
             ),
             child: Center(
               child: Text(

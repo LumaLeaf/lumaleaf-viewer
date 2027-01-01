@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+enum PngMetadata { pixels, compatible, privateCopy }
+
 /// Output formats exposed by Quirewise Image SDK ABI 1.
 enum ViewerExportFormat {
   png(label: 'PNG', extension: 'png'),

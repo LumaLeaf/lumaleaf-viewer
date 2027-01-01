@@ -6,9 +6,9 @@
 <p align="center"><a href="https://github.com/LumaLeaf/lumaleaf-viewer/actions/workflows/ci.yml"><img src="https://github.com/LumaLeaf/lumaleaf-viewer/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI 状态"></a></p>
 <p align="center"><a href="README.md">English</a> · <a href="docs/DESIGN.zh-CN.md">设计说明</a> · <a href="DEVELOPMENT.zh-CN.md">构建文档</a> · <a href="PRIVACY.zh-CN.md">隐私说明</a></p>
 
-## 下载 LumaLeaf Viewer 0.1.4
+## 下载 LumaLeaf Viewer 0.1.5
 
-**[Windows x64 安装程序](https://github.com/LumaLeaf/lumaleaf-viewer/releases/download/v0.1.4/LumaLeaf-Viewer-v0.1.4-windows-x64-setup.exe)** · [便携 ZIP](https://github.com/LumaLeaf/lumaleaf-viewer/releases/download/v0.1.4/LumaLeaf-Viewer-v0.1.4-windows-x64-portable.zip) · [发行说明与校验值](https://github.com/LumaLeaf/lumaleaf-viewer/releases/tag/v0.1.4)
+**[Windows x64 安装程序](https://github.com/LumaLeaf/lumaleaf-viewer/releases/download/v0.1.5/LumaLeaf-Viewer-v0.1.5-windows-x64-setup.exe)** · [便携 ZIP](https://github.com/LumaLeaf/lumaleaf-viewer/releases/download/v0.1.5/LumaLeaf-Viewer-v0.1.5-windows-x64-portable.zip) · [发行说明与校验值](https://github.com/LumaLeaf/lumaleaf-viewer/releases/tag/v0.1.5)
 
 安装程序无需管理员权限，提供开始菜单入口，可选桌面快捷方式和“打开方式”注册。使用便携版时，将 ZIP 完整解压到新文件夹，运行 `lumaleaf_viewer.exe`。界面为简体中文，程序尚未签名，Windows 可能提示确认。更新需手动安装。
 
@@ -16,15 +16,12 @@
 
 LumaLeaf Viewer 属于开源的 LumaLeaf 家族，沿用 [LumaLeaf Reader](https://github.com/LumaLeaf/lumaleaf-reader) 的视觉系统与安静桌面外壳，只专注一件事：把图片看清楚，需要时精确修改整幅画布，并始终让原件保持原样。
 
-## 0.1.4 新功能
+## 0.1.5 新功能
 
-大图先显示预览。放大或拖动后，Viewer 会加载可见区域的细节。支持的 PNG、JPEG、BMP、TIFF 和 BigTIFF 文件可逐行扫描或按区域读取。属性窗口显示解码方式、读取量与原生会话内存峰值。
-
-使用底栏播放、暂停或逐帧查看 APNG、GIF 和无损动画 WebP，也可在同一文件内翻阅 TIFF 页面。低位深和 16 位 PNG 按每通道 8 位显示。
-
-编辑仍限于受支持的静态 8 位 PNG、JPEG 和 QWIR/QWB 工程。JPEG 保持存储方向。暂不支持 ICC 转换，关联透明通道的 TIFF 可能丢失透明度，其他编码的 WebP 可能无法打开。
-
-安装器为 11 个扩展名提供 9 种文档图标，保留 Windows 默认应用选择。[隐私说明](PRIVACY.zh-CN.md)列出了可选的注册项。
+- 在「编辑 → 精细旋转」中对照网格校正 8 位图片。非直角旋转会重新采样、扩展画布并保留透明边角。受支持的静态 16 位 PNG 可按原精度直角旋转、裁剪、撤销并导出 PNG，预览为每通道 8 位。
+- 在「更多 → PNG 元数据」中查看信息，另存移除 EXIF、文本和时间块的副本。仅保留像素还会移除色彩配置，外观可能变化。编辑后导出 PNG 可保留分辨率、匹配的色彩信息，并可选择保留文本和时间。Viewer 不做 ICC 转换。
+- 将动画当前帧或 TIFF 当前页导出为 PNG。支持将可播放的动画转换为 APNG，也可选择同尺寸静态图片合成动画，预览并设置帧时长和播放次数。这些导出使用 8 位 RGBA。APNG 最多 512 帧，全部未压缩帧合计最多 96 MiB。
+- 浏览任务使用 Quirewise Image SDK 0.5.0 的原生像素缓冲区，将像素复制到显示消息后立即释放缓冲区。
 
 ## 一张画布，中间没有多余的东西
 
@@ -34,7 +31,7 @@ LumaLeaf Viewer 属于开源的 LumaLeaf 家族，沿用 [LumaLeaf Reader](https
 - **每一种显示器上含义一致的缩放。** 适应窗口不会放大过小的图片。实际 100% 把一源像素映射到一**物理显示像素**，在 Windows 不同缩放比例下都成立。缩放范围为 2%–3200%，滚轮围绕指针缩放。放大后可直接按住左键拖动；`Space` + 拖动或中键始终是备用方式。双击围绕指针在适应与实际像素之间切换。
 - **翻页不抢画布。** 左右边缘箭头只在悬停对应侧时出现，指针静止片刻后淡出，整个边缘热区仍可点击。鼠标后退/前进侧键也可翻页；画布有焦点时方向键与 `Home`/`End` 同样有效。从边缘整个热区开始拖动不会误翻：适应状态忽略该拖动，放大状态执行平移。中间文件损坏会跳过并提示；最终目标失败则保留旧图，并说明无法打开哪个文件。
 - **安静的外壳。** `L` 切换浅色/深色外观；`A` 切换固定底栏或自动隐藏；`B` 为透明图片循环选择棋盘格/白/黑衬底。`R` 仅顺时针旋转查看 90°，不写文件。`F11` 是 Viewer 自己的应用内专注模式（不是系统独占全屏）。`Esc` 逐层返回：先收浮层，再退出专注/编辑，最后把放大后的查看画布回到适应。`F1` 打开快捷键表。
-- **只在需要时编辑。** 按 `E` 或顶栏“编辑”才进入编辑模式；普通查看不会打开原生编辑工程。进入后第二行工具栏才出现，只提供 SDK 真正具备的能力：实际旋转 90°、通过矩形或八个手柄裁剪、有理数最近邻缩放、对选中实例灰度化、向右复制实例并共享像素资源、撤销与原图对比。`C` 进入裁剪，`Enter` 应用，`Esc` 先取消裁剪，再次返回才退出编辑。`Ctrl+Z` 撤销。
+- **只在需要时编辑。** 按 `E` 或顶栏“编辑”才进入编辑模式；普通查看不会打开原生编辑工程。进入后第二行工具栏才出现，只提供 SDK 真正具备的能力：直角与精细旋转、通过矩形或八个手柄裁剪、有理数最近邻缩放、对选中实例灰度化、向右复制实例并共享像素资源、撤销与原图对比。`C` 进入裁剪，`Enter` 应用，`Esc` 先取消裁剪，再次返回才退出编辑。`Ctrl+Z` 撤销。
 - **有意识地另存副本。** `Ctrl+S` 导出 PNG（支持任意透明度）、JPEG（仅当所有像素不透明）或自包含的 QWIR/QWB 工程。透明画布下 JPEG 在对话框中禁用。Viewer 拒绝写到打开的原件路径，先写同目录临时文件再改名，原件始终不变。另存成功后回到原图；带着未导出的编辑退出或关闭窗口会先询问，取消则保留会话；保存失败也保留编辑，可换位置重试。
 - **本地优先不是口号。** 没有账户、统计、遥测、崩溃上传、远程图片、更新检查或网络请求，也没有浏览历史或最近文件数据库。唯一的偏好文件只记录外观、底栏模式与透明衬底。目录解析、缩略图与邻图预取都是有边界的本地读取，并受保守策略限制，详见[隐私说明](PRIVACY.zh-CN.md)。
 
@@ -73,16 +70,16 @@ LumaLeaf Viewer 属于开源的 LumaLeaf 家族，沿用 [LumaLeaf Reader](https
 
 ## 当前能力边界
 
-Viewer 使用 [Quirewise Image SDK 0.4.0](https://github.com/Quirewise/quirewise-image-sdk/releases/tag/v0.4.0)（ABI 1）。
+Viewer 使用 [Quirewise Image SDK 0.5.0](https://github.com/Quirewise/quirewise-image-sdk/releases/tag/v0.5.0)（ABI 1）。
 
-| 区域 | 0.1.4 已提供 | 尚未提供 |
+| 区域 | 0.1.5 已提供 | 尚未提供 |
 |---|---|---|
 | 打开 | 按内容识别 PNG、JPEG、BMP、APNG、GIF、无损动画 WebP、TIFF/BigTIFF、QWIR、QWB | HEIC、AVIF、RAW、ICC 转换及部分编码变体 |
 | 浏览 | 一个活动画面；安全本地固定盘上同目录栅格序列；按需缩略图条；独立 worker 中可选的前后各一张预取 | 递归图库、资料库/目录树、自动扩展到云盘或 UNC、把 QWIR/QWB 邻居自动加入序列、多标签、首页、持久最近记录 |
 | 查看 | 适应窗口、DPI 正确的物理 100%、2%–3200% 缩放、指针锚定、平移、临时只读 90° 旋转、浅/深外观、透明衬底、应用内专注 | 任意角度查看旋转、自动应用 EXIF 方向、系统独占全屏、把每张文件的缩放持久写入磁盘 |
-| 编辑 | 整幅画布裁剪、90/180/270° 旋转、有理数最近邻缩放、对选中实例灰度化与向右复制、撤销 | 任意角度旋转、翻转/镜像、单实例变换、平滑插值、混合模式、重做、取消已进入原生调用的操作 |
+| 编辑 | 整幅画布裁剪、直角与精细旋转、有理数最近邻缩放、对选中实例灰度化与向右复制、撤销 | 翻转/镜像、单实例变换、平滑插值、混合模式、重做、取消已进入原生调用的操作 |
 | JPEG | 导入；以引擎内置质量进行确定性的不透明专用导出 | 质量选项、色度选项、保留元数据或 EXIF、把透明内容导出为 JPEG |
-| 元数据 | 提供来源、有损来源、元数据丢弃、原始 EXIF 方向与不透明度的诊断；属性对话框解释为何忽略 EXIF 方向 | 自动应用 EXIF 方向、写回 EXIF/ICC/XMP、色彩配置管理 |
+| 元数据 | PNG 信息清理与选择性保留，提供来源、有损来源、元数据丢弃、原始 EXIF 方向与不透明度的诊断；属性对话框解释为何忽略 EXIF 方向 | 自动应用 EXIF 方向、逐项修改 EXIF/ICC/XMP、色彩配置管理 |
 | 工程 | 自包含 QWIR 文本与 QWB 二进制保存/重开；工程有多图层时显示实例菜单；复制共享所选资源 | 云端工程、协作、版本历史、重做分支 |
 | 限制 | 输入最多 128 MiB。编辑时每边最多 8,192 像素、共 16,777,216 像素，默认可撤销 32 步。解码方式与预算允许时，更大的图片可只读浏览。 | 不限内存的整图解码、32 位系统、代码签名、自动更新 |
 
